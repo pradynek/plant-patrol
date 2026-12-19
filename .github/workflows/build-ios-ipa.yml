@@ -5,6 +5,9 @@ on:
   push:
     branches: [main, master]
 
+permissions:
+  contents: write
+
 jobs:
   build-ios-ipa:
     name: Build iOS IPA (unsigned, ready for Sideloadly / AltStore)
@@ -14,22 +17,24 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
-      - name: Install Capacitor deps and sync web bundle
+      - name: Install Capacitor deps, sync iOS, and run pod install
         working-directory: mobile-app
         run: |
           npm install
           npx cap sync ios
+          cd ios/App && pod install
 
       - name: Build unsigned iOS archive & package IPA
         working-directory: mobile-app/ios/App
         run: |
-          xcodebuild -project App.xcodeproj \
+          xcodebuild -workspace App.xcworkspace \
             -scheme App \
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build \
+            IPHONEOS_DEPLOYMENT_TARGET=15.0 \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
@@ -44,6 +49,13 @@ jobs:
         with:
           name: PlantPatrol-iOS-IPA
           path: PlantPatrol.ipa
+
+      - name: Publish PlantPatrol.ipa to GitHub Release (latest)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Plant Patrol Mobile Apps (APK & IPA)
+          files: PlantPatrol.ipa
 
   build-android-apk:
     name: Build Android APK
