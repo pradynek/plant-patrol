@@ -213,93 +213,7 @@ const FIELD_GUIDE_SPECIES = [
   }
 ];
 
-const INITIAL_ROSTER = [
-  {
-    id: 'SUB-1001',
-    name: 'Maya Lin',
-    role: 'City Councilmember',
-    email: 'm.lin@sfgov.org',
-    phone: '(415) 555-0118',
-    town: 'SF City Council — District 1',
-    badge: 'CC-4019',
-    proof: 'District 1 Environment Committee liaison for Golden Gate Park.',
-    channels: { email: true, sms: true },
-    scope: 'all_danger',
-    aiVerified: true,
-    aiClassification: 'city_council',
-    aiConfidence: 98.4,
-    aiReason: 'Verified .gov-equivalent municipal domain (sfgov.org) and valid Council badge.',
-    verifiedAt: 'Oct 12, 2026'
-  },
-  {
-    id: 'SUB-1002',
-    name: 'Carlos Mendez',
-    role: 'Park Ranger',
-    email: 'c.mendez@parks.ca.gov',
-    phone: '(415) 555-0147',
-    town: 'California State Parks — Bay Area',
-    badge: 'RGR-8821',
-    proof: 'Lead ranger patrolling Presidio & Twin Peaks trail corridors.',
-    channels: { email: true, sms: true },
-    scope: 'all_danger',
-    aiVerified: true,
-    aiClassification: 'park_ranger',
-    aiConfidence: 99.1,
-    aiReason: 'Verified official .gov agency email (parks.ca.gov) and active ranger badge.',
-    verifiedAt: 'Oct 18, 2026'
-  },
-  {
-    id: 'SUB-1003',
-    name: 'Sarah Jenkins',
-    role: 'Park Ranger',
-    email: 's.jenkins@nps.gov',
-    phone: '(415) 555-0173',
-    town: 'National Park Service — Pacific West',
-    badge: 'RGR-9932',
-    proof: 'Biosecurity warden monitoring coastal trail invasive outbreaks.',
-    channels: { email: true, sms: true },
-    scope: 'all_danger',
-    aiVerified: true,
-    aiClassification: 'park_ranger',
-    aiConfidence: 99.3,
-    aiReason: 'Verified official nps.gov address and consistent NPS badge format.',
-    verifiedAt: 'Nov 02, 2026'
-  },
-  {
-    id: 'SUB-1004',
-    name: 'Elena Brooks',
-    role: 'Townsperson',
-    email: 'elena.brooks@example.com',
-    phone: '(415) 555-0162',
-    town: 'San Francisco — Inner Sunset (94122)',
-    badge: '',
-    proof: 'Daily dog walker near 9th Ave & Lincoln Way entrance to Golden Gate Park.',
-    channels: { email: true, sms: true },
-    scope: 'all_danger',
-    aiVerified: true,
-    aiClassification: 'townsperson',
-    aiConfidence: 94.6,
-    aiReason: 'Consistent resident profile with real local neighborhood and park landmark.',
-    verifiedAt: 'Nov 19, 2026'
-  },
-  {
-    id: 'SUB-1005',
-    name: 'Marcus Reed',
-    role: 'Townsperson',
-    email: 'marcus.reed@example.com',
-    phone: '(415) 555-0199',
-    town: 'San Francisco — Mission District (94110)',
-    badge: '',
-    proof: 'Volunteer at Mission Dolores Community Garden on weekends.',
-    channels: { email: true, sms: true },
-    scope: 'critical',
-    aiVerified: true,
-    aiClassification: 'townsperson',
-    aiConfidence: 95.8,
-    aiReason: 'Authentic local community volunteer details referencing Mission Dolores.',
-    verifiedAt: 'Dec 01, 2026'
-  }
-];
+const INITIAL_ROSTER = [];
 
 const SAMPLE_PLANT_PRESETS = {
   kudzu: {
@@ -523,7 +437,7 @@ class PlantPatrolApp {
   constructor() {
     this.settings = this.loadSettings();
     this.sightings = this.loadJSON('plant_patrol_sightings_v3', INITIAL_SIGHTINGS);
-    this.roster = this.loadJSON('plant_patrol_roster_v3', INITIAL_ROSTER);
+    this.roster = this.loadJSON('plant_patrol_roster_v4', INITIAL_ROSTER);
     this.outbox = this.loadJSON('plant_patrol_outbox_v3', []);
     this.users = this.loadJSON('plant_patrol_users_v3', []);
     this.currentUser = this.loadJSON('plant_patrol_current_user_v3', null);
@@ -1600,7 +1514,7 @@ class PlantPatrolApp {
       this.verifiedOfficial = null;
       this.unreadAlerts = 0;
       this.saveJSON('plant_patrol_sightings_v3', this.sightings);
-      this.saveJSON('plant_patrol_roster_v3', this.roster);
+      this.saveJSON('plant_patrol_roster_v4', this.roster);
       this.saveJSON('plant_patrol_outbox_v3', this.outbox);
       localStorage.removeItem('plant_patrol_verified_v3');
       this.renderMapMarkers();
@@ -2182,7 +2096,7 @@ class PlantPatrolApp {
       const existingIdx = this.roster.findIndex(o => o.email.toLowerCase() === email);
       if (existingIdx >= 0) this.roster[existingIdx] = record;
       else this.roster.unshift(record);
-      this.saveJSON('plant_patrol_roster_v3', this.roster);
+      this.saveJSON('plant_patrol_roster_v4', this.roster);
 
       this.verifiedOfficial = record;
       this.saveJSON('plant_patrol_verified_v3', record);
@@ -2476,7 +2390,10 @@ ${typeof window !== 'undefined' ? `${window.location.origin}${window.location.pa
     });
 
     if (filtered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="6"><div class="empty-state"><i data-lucide="users"></i><h4>No subscribers found</h4><p>Sign up on the first tab or adjust your search filter.</p></div></td></tr>`;
+      const msg = this.roster.length === 0
+        ? '<h4>No verified subscribers yet</h4><p>Have townspeople, park rangers, or council members sign up on the first tab.</p>'
+        : '<h4>No subscribers match</h4><p>Try clearing your search or role filter.</p>';
+      tbody.innerHTML = `<tr><td colspan="6"><div class="empty-state"><i data-lucide="users"></i>${msg}</div></td></tr>`;
       this.initLucide();
       return;
     }
@@ -2537,7 +2454,7 @@ ${typeof window !== 'undefined' ? `${window.location.origin}${window.location.pa
         const sub = this.roster.find(r => r.id === id);
         if (!sub || !confirm(`Remove ${sub.name} from the alert directory?`)) return;
         this.roster = this.roster.filter(r => r.id !== id);
-        this.saveJSON('plant_patrol_roster_v3', this.roster);
+        this.saveJSON('plant_patrol_roster_v4', this.roster);
         this.renderRoster();
         this.updateBadges();
         this.showToast('Subscriber removed', sub.name, 'info');
