@@ -169,70 +169,23 @@ const INITIAL_REVIEWS = [];
 
 const STAR_LABELS = { 1: 'Poor', 2: 'Fair', 3: 'Good', 4: 'Great', 5: 'Outstanding' };
 
-const FIELD_GUIDE_SPECIES = [
-  {
-    name: 'Kudzu Vine',
-    scientific: 'Pueraria montana',
-    badge: 'invasive',
-    badgeText: 'High Danger Invasive',
-    origin: 'East Asia',
-    threat: 'Smothers tree canopies, blocks sunlight, and pulls down branches and utility lines.',
-    removal: 'Repeatedly cut vines at the base, solarize root crowns, and monitor monthly.',
-    img: 'assets/kudzu.webp'
-  },
-  {
-    name: 'Japanese Knotweed',
-    scientific: 'Reynoutria japonica',
-    badge: 'invasive',
-    badgeText: 'High Danger Invasive',
-    origin: 'East Asia',
-    threat: 'Resilient rhizomes damage foundations, asphalt, flood barriers, and stream banks.',
-    removal: 'Do not mow or rototill. Bag intact canes or request professional stem injection.',
-    img: 'assets/knotweed.webp'
-  },
-  {
-    name: 'Giant Hogweed',
-    scientific: 'Heracleum mantegazzianum',
-    badge: 'toxic',
-    badgeText: 'Toxic Phototoxic Plant',
-    origin: 'Caucasus Region',
-    threat: 'Furanocoumarins in sap cause severe sun-activated skin blistering and burns.',
-    removal: 'Full protective gear required. Sever taproot deep below soil line and bag seed heads.',
-    img: 'assets/hogweed.webp'
-  },
-  {
-    name: 'Japanese Wineberry',
-    scientific: 'Rubus phoenicolasius',
-    badge: 'invasive',
-    badgeText: 'High Danger Invasive',
-    origin: 'East Asia',
-    threat: 'Forms dense spiny thickets displacing native shrubs and understory wildflowers.',
-    removal: 'Dig out root crowns in spring and cut arching canes before tip-rooting.',
-    img: 'assets/wineberry.webp'
-  },
-  {
-    name: 'Monarch Milkweed',
-    scientific: 'Asclepias syriaca',
-    badge: 'safe',
-    badgeText: 'Safe Beneficial Native',
-    origin: 'North America',
-    threat: 'None — critical exclusive host plant for Monarch butterfly caterpillars.',
-    removal: 'Protect and leave standing through autumn to support local pollinators.',
-    img: 'assets/milkweed.webp'
-  },
-  {
-    name: 'Garden Rose',
-    scientific: 'Rosa chinensis',
-    badge: 'safe',
-    badgeText: 'Safe Ornamental Flower',
-    origin: 'Cultivated Worldwide',
-    threat: 'None — harmless ornamental garden shrub cherished for blooms and nectar.',
-    removal: 'Water at root base 1–2x weekly, deadhead spent blooms, and mulch in spring.',
-    img: 'assets/rose.svg'
-  }
-];
-
 const INITIAL_ROSTER = [];
+
+// Known botanical risk lists used alongside live iNaturalist / GBIF / Wikipedia intelligence.
+const KNOWN_INVASIVE_TAXA = [
+  'reynoutria japonica', 'fallopia japonica', 'polygonum cuspidatum', 'pueraria montana',
+  'rubus phoenicolasius', 'lythrum salicaria', 'ailanthus altissima', 'alliaria petiolata',
+  'hedera helix', 'phragmites australis', 'tamarix', 'eichhornia crassipes', 'pontederia crassipes',
+  'cytisus scoparius', 'carpobrotus edulis', 'rhamnus cathartica', 'lonicera maackii',
+  'cirsium arvense', 'centaurea solstitialis', 'berberis thunbergii', 'celastrus orbiculatus',
+  'rosa multiflora', 'elodea', 'hydrilla verticillata', 'kudzu', 'japanese knotweed', 'japanese wineberry'
+];
+const KNOWN_TOXIC_TAXA = [
+  'heracleum mantegazzianum', 'giant hogweed', 'toxicodendron radicans', 'toxicodendron diversilobum',
+  'toxicodendron vernix', 'poison ivy', 'poison oak', 'poison sumac', 'conium maculatum', 'poison hemlock',
+  'cicuta', 'water hemlock', 'atropa belladonna', 'ricinus communis', 'nerium oleander', 'datura',
+  'aconitum', 'digitalis purpurea', 'taxus baccata', 'dieffenbachia', 'parthenium hysterophorus', 'urtica dioica'
+];
 
 const SAMPLE_PLANT_PRESETS = {
   kudzu: {
@@ -468,7 +421,6 @@ class PlantPatrolApp {
 
     this.currentFilter = 'all';
     this.feedFilter = 'all';
-    this.guideFilter = 'all';
     this.rosterRoleFilter = 'all';
     this.reviewFilter = 'all';
     this.selectedReviewStars = 5;
@@ -642,7 +594,6 @@ class PlantPatrolApp {
     this.initPWA();
 
     this.renderSightingsFeed();
-    this.renderFieldGuide();
     this.renderRoster();
     this.renderOutbox();
     this.renderVault();
@@ -797,7 +748,9 @@ class PlantPatrolApp {
       btn.addEventListener('click', () => {
         const act = btn.getAttribute('data-sheet-action');
         moreSheet.classList.remove('active');
-        if (act === 'login') this.openLoginModal();
+        if (act === 'signin') this.openLoginModal('signin');
+        else if (act === 'signup') this.openLoginModal('signup');
+        else if (act === 'profile' || act === 'login') this.openLoginModal('signin');
         else if (act === 'settings') this.openSettingsModal();
         else this.switchTab(act);
       });
@@ -816,16 +769,6 @@ class PlantPatrolApp {
         btn.classList.add('active');
         this.feedFilter = btn.getAttribute('data-feed-filter');
         this.renderSightingsFeed();
-      });
-    });
-
-    // Guide filter
-    document.querySelectorAll('#guideFilterGroup .seg-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('#guideFilterGroup .seg-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        this.guideFilter = btn.getAttribute('data-guide-filter');
-        this.renderFieldGuide();
       });
     });
 
@@ -1021,7 +964,7 @@ class PlantPatrolApp {
     );
   }
 
-  /* ---------- Sightings Feed & Field Guide ---------- */
+  /* ---------- Sightings Feed ---------- */
   renderSightingsFeed() {
     const grid = document.getElementById('sightingsGrid');
     if (!grid) return;
@@ -1082,33 +1025,6 @@ class PlantPatrolApp {
       btn.addEventListener('click', () => this.toggleSightingStatus(btn.getAttribute('data-toggle-id')));
     });
     this.initLucide();
-  }
-
-  renderFieldGuide() {
-    const grid = document.getElementById('guideGrid');
-    if (!grid) return;
-
-    const list = FIELD_GUIDE_SPECIES.filter(g => this.guideFilter === 'all' || g.badge === this.guideFilter);
-    grid.innerHTML = list.map(g => {
-      const badgeCls = g.badge === 'invasive' ? 'danger' : g.badge === 'toxic' ? 'warn' : 'safe';
-      const tipLabel = g.badge === 'safe' ? 'Care Tip' : 'Containment Tip';
-      return `
-        <article class="plant-card">
-          <div class="plant-card-media">
-            <img src="${this.escapeHtml(g.img)}" alt="${this.escapeHtml(g.name)}" loading="lazy" decoding="async">
-            <div class="media-badge-wrap">
-              <span class="badge-chip ${badgeCls}">${this.escapeHtml(g.badgeText)}</span>
-            </div>
-          </div>
-          <div class="plant-card-body">
-            <h3 class="plant-card-title">${this.escapeHtml(g.name)}</h3>
-            <div class="plant-card-sci">${this.escapeHtml(g.scientific)} • ${this.escapeHtml(g.origin)}</div>
-            <p class="plant-card-desc">${this.escapeHtml(g.threat)}</p>
-            <div class="guide-tip-box ${g.badge}"><strong>${tipLabel}:</strong> ${this.escapeHtml(g.removal)}</div>
-          </div>
-        </article>
-      `;
-    }).join('');
   }
 
   updateStatsBar() {
@@ -1187,7 +1103,9 @@ class PlantPatrolApp {
       ['closeResultBtn', () => this.closeModal('resultModal')],
       ['closeSightingModalBtn', () => this.closeModal('newSightingModal')],
       ['cancelSightingBtn', () => this.closeModal('newSightingModal')],
-      ['openLoginBtn', () => this.openLoginModal()],
+      ['openSignInBtn', () => this.openLoginModal('signin')],
+      ['openCreateAccountBtn', () => this.openLoginModal('signup')],
+      ['openProfileBtn', () => this.openLoginModal('signin')],
       ['closeLoginBtn', () => this.closeModal('loginModal')],
       ['openSettingsBtn', () => this.openSettingsModal()],
       ['closeSettingsBtn', () => this.closeModal('settingsModal')],
@@ -1609,7 +1527,7 @@ class PlantPatrolApp {
     if (prevRole) prevRole.textContent = role;
   }
 
-  openLoginModal() {
+  openLoginModal(preferredMode = 'signin') {
     const formView = document.getElementById('loginFormView');
     const activeView = document.getElementById('profileActiveView');
     const title = document.getElementById('loginModalTitle');
@@ -1650,7 +1568,7 @@ class PlantPatrolApp {
     } else {
       activeView?.classList.add('hidden');
       formView?.classList.remove('hidden');
-      this.setAuthMode('signin');
+      this.setAuthMode(preferredMode === 'signup' ? 'signup' : 'signin');
       this.updateLoginPreview();
     }
 
@@ -1712,25 +1630,46 @@ class PlantPatrolApp {
   }
 
   updateHeaderProfile() {
+    const guestGroup = document.getElementById('headerAuthGuest');
+    const profileBtn = document.getElementById('openProfileBtn');
     const hAv = document.getElementById('headerAvatar');
     const hNick = document.getElementById('headerNickname');
     const sAv = document.getElementById('settingsAvatar');
     const sTitle = document.getElementById('settingsAccountTitle');
     const sDesc = document.getElementById('settingsAccountDesc');
+    const sGuest = document.getElementById('settingsAuthGuest');
+    const sManage = document.getElementById('settingsOpenLoginBtn');
+    const shSignIn = document.getElementById('sheetSignInBtn');
+    const shSignUp = document.getElementById('sheetCreateAccountBtn');
+    const shProfile = document.getElementById('sheetProfileBtn');
 
     if (this.currentUser) {
       const av = this.getAvatar(this.currentUser.avatar);
+      guestGroup?.classList.add('hidden');
+      profileBtn?.classList.remove('hidden');
       if (hAv) { hAv.textContent = av.icon; hAv.style.background = av.bg; }
       if (hNick) hNick.textContent = this.currentUser.nickname;
       if (sAv) { sAv.textContent = av.icon; sAv.style.background = av.bg; }
       if (sTitle) sTitle.textContent = this.currentUser.nickname;
-      if (sDesc) sDesc.textContent = this.currentUser.role;
+      if (sDesc) sDesc.textContent = `${this.currentUser.role}${this.currentUser.email ? ` • ${this.currentUser.email}` : ''}`;
+      sGuest?.classList.add('hidden');
+      sManage?.classList.remove('hidden');
+      shSignIn?.classList.add('hidden');
+      shSignUp?.classList.add('hidden');
+      shProfile?.classList.remove('hidden');
     } else {
+      guestGroup?.classList.remove('hidden');
+      profileBtn?.classList.add('hidden');
       if (hAv) { hAv.innerHTML = '<i data-lucide="user"></i>'; hAv.style.background = 'var(--accent-soft)'; }
-      if (hNick) hNick.textContent = 'Sign In';
+      if (hNick) hNick.textContent = 'Profile';
       if (sAv) { sAv.innerHTML = '<i data-lucide="user"></i>'; sAv.style.background = 'var(--accent-soft)'; }
       if (sTitle) sTitle.textContent = 'Not signed in';
-      if (sDesc) sDesc.textContent = 'Pick a nickname for sightings & alerts.';
+      if (sDesc) sDesc.textContent = 'Sign in or create a verified account.';
+      sGuest?.classList.remove('hidden');
+      sManage?.classList.add('hidden');
+      shSignIn?.classList.remove('hidden');
+      shSignUp?.classList.remove('hidden');
+      shProfile?.classList.add('hidden');
     }
     this.initLucide();
   }
@@ -1758,9 +1697,17 @@ class PlantPatrolApp {
       btn.addEventListener('click', () => this.applyTheme(btn.getAttribute('data-theme-option')));
     });
 
+    document.getElementById('settingsSignInBtn')?.addEventListener('click', () => {
+      this.closeModal('settingsModal');
+      this.openLoginModal('signin');
+    });
+    document.getElementById('settingsCreateAccountBtn')?.addEventListener('click', () => {
+      this.closeModal('settingsModal');
+      this.openLoginModal('signup');
+    });
     document.getElementById('settingsOpenLoginBtn')?.addEventListener('click', () => {
       this.closeModal('settingsModal');
-      this.openLoginModal();
+      this.openLoginModal('signin');
     });
 
     const autoAlert = document.getElementById('settingAutoAlert');
@@ -1874,16 +1821,33 @@ class PlantPatrolApp {
     this.initLucide();
   }
 
-  /* ---------- Scanner & Gemini Vision ---------- */
+  /* ---------- Scanner, Gemini Vision & Live Internet Botanical AI ---------- */
+  safeMediaUrl(url) {
+    const s = String(url || '').trim();
+    if (/^(https:\/\/|http:\/\/|data:image\/|assets\/)/i.test(s)) return s;
+    return 'assets/leaf-mark.png';
+  }
+
+  safeExternalUrl(url) {
+    const s = String(url || '').trim();
+    return /^https?:\/\//i.test(s) ? s : '';
+  }
+
   initScanner() {
     const dropzone = document.getElementById('dropzone');
     const fileInput = document.getElementById('fileInput');
     const previewArea = document.getElementById('previewArea');
+    this.suggestReqSeq = 0;
+    this.suggestTimer = null;
 
     document.getElementById('tabModeUpload')?.addEventListener('click', () => this.setScannerTab('upload'));
     document.getElementById('tabModeCamera')?.addEventListener('click', () => {
       this.setScannerTab('camera');
       this.startCamera();
+    });
+    document.getElementById('tabModeSearch')?.addEventListener('click', () => {
+      this.setScannerTab('search');
+      setTimeout(() => document.getElementById('plantSearchInput')?.focus(), 80);
     });
 
     if (dropzone && fileInput) {
@@ -1911,15 +1875,92 @@ class PlantPatrolApp {
 
     document.getElementById('capturePhotoBtn')?.addEventListener('click', () => this.captureWebcamSnapshot());
     document.getElementById('runAnalysisBtn')?.addEventListener('click', () => this.runPlantAnalysis());
+
+    // Live internet plant search (iNaturalist autocomplete + full enrichment)
+    const searchInput = document.getElementById('plantSearchInput');
+    const suggestList = document.getElementById('plantSuggestList');
+    searchInput?.addEventListener('input', () => {
+      clearTimeout(this.suggestTimer);
+      const q = searchInput.value.trim();
+      if (q.length < 2) {
+        if (suggestList) { suggestList.innerHTML = ''; suggestList.classList.add('hidden'); }
+        return;
+      }
+      this.suggestTimer = setTimeout(() => this.renderPlantSuggestions(q, suggestList, (picked) => {
+        if (searchInput) searchInput.value = picked.preferred_common_name || picked.name;
+        suggestList?.classList.add('hidden');
+        this.runLivePlantLookup(picked.name || picked.preferred_common_name, {
+          uploadedImageUrl: null,
+          dispatchIfDanger: false,
+          taxonHint: picked
+        });
+      }), 240);
+    });
+
+    document.getElementById('livePlantSearchForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const q = (searchInput?.value || '').trim();
+      if (q.length < 2) return this.showToast('Enter a plant name', 'Type a common or scientific name.', 'warn');
+      suggestList?.classList.add('hidden');
+      this.runLivePlantLookup(q, { uploadedImageUrl: null, dispatchIfDanger: false });
+    });
+
+    document.querySelectorAll('#quickSpeciesChips [data-live-plant]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const q = btn.getAttribute('data-live-plant');
+        if (searchInput) searchInput.value = q;
+        suggestList?.classList.add('hidden');
+        this.runLivePlantLookup(q, { uploadedImageUrl: null, dispatchIfDanger: false });
+      });
+    });
+  }
+
+  async renderPlantSuggestions(query, containerEl, onPick) {
+    if (!containerEl) return;
+    const seq = ++this.suggestReqSeq;
+    try {
+      const res = await fetch(`https://api.inaturalist.org/v1/taxa/autocomplete?q=${encodeURIComponent(query)}&iconic_taxa=Plantae&per_page=6`);
+      if (!res.ok || seq !== this.suggestReqSeq) return;
+      const data = await res.json();
+      if (seq !== this.suggestReqSeq) return;
+      const items = (data.results || []).filter(t => t && t.name);
+      if (!items.length) {
+        containerEl.innerHTML = `<div style="padding:10px 12px;font-size:0.8rem;color:var(--text-secondary);">No live matches for "${this.escapeHtml(query)}". Try a broader common or Latin name.</div>`;
+        containerEl.classList.remove('hidden');
+        return;
+      }
+      containerEl.innerHTML = items.map((t, idx) => {
+        const common = t.preferred_common_name || t.name;
+        const thumb = this.safeMediaUrl(t.default_photo?.square_url || t.default_photo?.medium_url || 'assets/leaf-mark.png');
+        const rank = t.rank ? t.rank.charAt(0).toUpperCase() + t.rank.slice(1) : 'Taxon';
+        return `
+          <button type="button" class="plant-suggest-item" data-sug-idx="${idx}">
+            <img src="${this.escapeHtml(thumb)}" alt="" class="plant-suggest-thumb" loading="lazy">
+            <div class="plant-suggest-meta">
+              <div class="plant-suggest-common">${this.escapeHtml(common)}</div>
+              <div class="plant-suggest-sci">${this.escapeHtml(t.name)}</div>
+            </div>
+            <span class="plant-suggest-rank">${this.escapeHtml(rank)}</span>
+          </button>
+        `;
+      }).join('');
+      containerEl.classList.remove('hidden');
+      containerEl.querySelectorAll('[data-sug-idx]').forEach(btn => {
+        btn.addEventListener('click', () => onPick(items[Number(btn.getAttribute('data-sug-idx'))]));
+      });
+    } catch {
+      if (seq === this.suggestReqSeq) containerEl.classList.add('hidden');
+    }
   }
 
   setScannerTab(mode) {
     this.stopCamera();
-    ['tabModeUpload', 'tabModeCamera'].forEach(id => {
-      document.getElementById(id)?.classList.toggle('active', id === `tabMode${mode.charAt(0).toUpperCase() + mode.slice(1)}`);
+    ['Upload', 'Camera', 'Search'].forEach(label => {
+      document.getElementById(`tabMode${label}`)?.classList.toggle('active', label.toLowerCase() === mode);
     });
     document.getElementById('dropzone')?.classList.toggle('hidden', mode !== 'upload');
     document.getElementById('cameraContainer')?.classList.toggle('hidden', mode !== 'camera');
+    document.getElementById('liveSearchPanel')?.classList.toggle('hidden', mode !== 'search');
     document.getElementById('previewArea')?.classList.add('hidden');
   }
 
@@ -1940,7 +1981,7 @@ class PlantPatrolApp {
   startCamera() {
     const video = document.getElementById('webcamVideo');
     if (!video || !navigator.mediaDevices?.getUserMedia) {
-      this.showToast('Camera unavailable', 'Use photo upload instead.', 'warn');
+      this.showToast('Camera unavailable', 'Use photo upload or Search Live instead.', 'warn');
       return;
     }
     navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
@@ -1974,39 +2015,106 @@ class PlantPatrolApp {
   showPreview(src) {
     document.getElementById('dropzone')?.classList.add('hidden');
     document.getElementById('cameraContainer')?.classList.add('hidden');
+    document.getElementById('liveSearchPanel')?.classList.add('hidden');
     const img = document.getElementById('previewImage');
     if (img) img.src = src;
     document.getElementById('previewArea')?.classList.remove('hidden');
   }
 
-  async runPlantAnalysis() {
+  extractPlantQueryFromFilename(fileName = '') {
+    const base = String(fileName).replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ').replace(/\b(img|dsc|pxl|screenshot|photo|image|camera|capture|picture|download|untitled|final|copy|web|hd)\b/gi, ' ').replace(/\d+/g, ' ').replace(/\s+/g, ' ').trim();
+    return base.length >= 3 ? base : '';
+  }
+
+  async runLivePlantLookup(query, { uploadedImageUrl = null, dispatchIfDanger = false, geminiData = null, taxonHint = null } = {}) {
     const loading = document.getElementById('aiLoading');
+    const titleEl = document.getElementById('aiLoadingTitle');
+    const descEl = document.getElementById('aiLoadingDesc');
     document.getElementById('previewArea')?.classList.add('hidden');
+    document.getElementById('liveSearchPanel')?.classList.add('hidden');
+    if (titleEl) titleEl.textContent = `Searching internet for "${query}"...`;
+    if (descEl) descEl.textContent = 'Pulling real photos, scientific taxonomy, descriptions, and eradication or care instructions from iNaturalist, GBIF & Wikipedia.';
     loading?.classList.remove('hidden');
 
     let result = null;
     try {
-      if (this.activeAnalysisResult && this.isPresetSample) {
-        result = { ...this.activeAnalysisResult, aiPoweredBy: 'Verified Sample' };
-        await new Promise(r => setTimeout(r, 450));
-      } else if (this.selectedImageData) {
-        result = await this.analyzeWithGeminiAI(this.selectedImageData, this.selectedFileName);
-      } else {
-        result = { ...SAMPLE_PLANT_PRESETS.rose };
-      }
+      result = await this.fetchLivePlantIntel(query, { uploadedImageUrl, geminiData, taxonHint });
     } catch (err) {
-      console.warn('Gemini vision fallback:', err);
-      result = this.classifyOfflinePlantImage(this.selectedImageData, this.selectedFileName);
+      console.warn('Live plant lookup error:', err);
+      result = geminiData ? { ...geminiData, imageUrl: uploadedImageUrl || geminiData.imageUrl || 'assets/leaf-mark.png' } : null;
     }
 
     loading?.classList.add('hidden');
-    this.activeAnalysisResult = result;
+    if (!result) {
+      this.setScannerTab('search');
+      this.showToast('No match found', `Could not find "${query}" in iNaturalist or Wikipedia. Try another common or Latin name.`, 'warn');
+      return;
+    }
 
-    // Auto-dispatch dangerous plant alert & clearance password!
+    this.activeAnalysisResult = result;
     let dispatchRecord = null;
+    if (dispatchIfDanger && this.isDangerous(result) && this.settings.autoAlert) {
+      dispatchRecord = await this.dispatchDangerAlert(result, {
+        source: 'AI Botanical Scan',
+        locationText: 'Scanner Location (Pending Pin)',
+        lat: 37.7749,
+        lng: -122.4194
+      });
+    }
+
+    this.closeModal('scannerModal');
+    this.displayResultModal(result, dispatchRecord);
+  }
+
+  async runPlantAnalysis() {
+    const loading = document.getElementById('aiLoading');
+    const titleEl = document.getElementById('aiLoadingTitle');
+    const descEl = document.getElementById('aiLoadingDesc');
+    document.getElementById('previewArea')?.classList.add('hidden');
+    if (titleEl) titleEl.textContent = 'Analyzing plant & pulling internet data...';
+    if (descEl) descEl.textContent = 'Matching species taxonomy, photos, description, and eradicate or nurture guides.';
+    loading?.classList.remove('hidden');
+
+    let result = null;
+    let dispatchRecord = null;
+    try {
+      if (this.selectedImageData && AI_PROXY_URL) {
+        const gemini = await this.analyzeWithGeminiAI(this.selectedImageData, this.selectedFileName);
+        const query = gemini.scientific || gemini.species;
+        try {
+          result = await this.fetchLivePlantIntel(query, {
+            uploadedImageUrl: this.selectedImageData,
+            geminiData: gemini
+          });
+        } catch {
+          result = gemini;
+        }
+      } else {
+        const fileHint = this.extractPlantQueryFromFilename(this.selectedFileName);
+        if (fileHint) {
+          result = await this.fetchLivePlantIntel(fileHint, { uploadedImageUrl: this.selectedImageData });
+        }
+      }
+    } catch (err) {
+      console.warn('Gemini vision fallback:', err);
+      const fileHint = this.extractPlantQueryFromFilename(this.selectedFileName);
+      if (fileHint) {
+        try { result = await this.fetchLivePlantIntel(fileHint, { uploadedImageUrl: this.selectedImageData }); } catch {}
+      }
+    }
+
+    loading?.classList.add('hidden');
+
+    if (!result) {
+      this.closeModal('scannerModal');
+      this.displayUnmatchedPhotoModal(this.selectedImageData);
+      return;
+    }
+
+    this.activeAnalysisResult = result;
     if (this.isDangerous(result) && this.settings.autoAlert) {
       dispatchRecord = await this.dispatchDangerAlert(result, {
-        source: 'AI Vision Scan',
+        source: 'AI Botanical Scan',
         locationText: 'Scanner Location (Pending Pin)',
         lat: 37.7749,
         lng: -122.4194
@@ -2038,7 +2146,7 @@ class PlantPatrolApp {
     }
 
     if (!AI_PROXY_URL) {
-      throw new Error('AI proxy URL not configured; using offline botanical classifier.');
+      throw new Error('AI proxy URL not configured.');
     }
 
     const res = await fetch(`${AI_PROXY_URL}/analyze-plant`, {
@@ -2055,7 +2163,7 @@ class PlantPatrolApp {
       parsed.isWeed = false;
       parsed.threatScore = 0;
       if (!parsed.dangerTitle || /invasive|danger|toxic/i.test(parsed.dangerTitle)) {
-        parsed.dangerTitle = 'Safe / Non-Weed Plant';
+        parsed.dangerTitle = 'Safe / Beneficial Plant';
       }
     }
     parsed.imageUrl = imageDataUrl;
@@ -2082,14 +2190,374 @@ class PlantPatrolApp {
     });
   }
 
-  classifyOfflinePlantImage(dataUrl, fileName = '') {
-    const lower = `${fileName} ${dataUrl || ''}`.toLowerCase();
-    for (const [key, preset] of Object.entries(SAMPLE_PLANT_PRESETS)) {
-      if (lower.includes(key)) return { ...preset, imageUrl: dataUrl, aiPoweredBy: 'Offline Fallback' };
+  parseWikiSections(extractText = '') {
+    const sections = { intro: '' };
+    const lines = String(extractText || '').split('\n');
+    let current = 'intro';
+    const buf = [];
+    const flush = () => {
+      const joined = buf.join(' ').replace(/\s+/g, ' ').trim();
+      if (joined) sections[current] = (sections[current] ? sections[current] + ' ' : '') + joined;
+      buf.length = 0;
+    };
+    for (const line of lines) {
+      const m = line.match(/^==+\s*(.+?)\s*==+\s*$/);
+      if (m) {
+        flush();
+        current = m[1].trim().toLowerCase();
+      } else {
+        buf.push(line.trim());
+      }
     }
-    const safeList = [SAMPLE_PLANT_PRESETS.rose, SAMPLE_PLANT_PRESETS.sunflower, SAMPLE_PLANT_PRESETS.monstera, SAMPLE_PLANT_PRESETS.basil, SAMPLE_PLANT_PRESETS.milkweed];
-    const picked = safeList[Math.abs((dataUrl || '').length) % safeList.length];
-    return { ...picked, imageUrl: dataUrl, aiPoweredBy: 'Offline Safe Fallback' };
+    flush();
+    return sections;
+  }
+
+  pickSentences(text, maxCount = 4, maxLen = 220) {
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return [];
+    const parts = clean.match(/[^.!?]+[.!?]+/g) || [clean];
+    const out = [];
+    for (const p of parts) {
+      const s = p.trim();
+      if (s.length < 28 || /^see also|^further reading/i.test(s)) continue;
+      out.push(s.length > maxLen ? `${s.slice(0, maxLen - 1).trim()}…` : s);
+      if (out.length >= maxCount) break;
+    }
+    return out;
+  }
+
+  findWikiSectionText(sections, regex) {
+    const hits = [];
+    for (const [heading, text] of Object.entries(sections)) {
+      if (heading !== 'intro' && regex.test(heading)) hits.push(text);
+    }
+    return hits.join(' ');
+  }
+
+  classifyLivePlant({ commonName, scientificName, sections, geminiData }) {
+    if (geminiData && ['safe', 'invasive', 'toxic'].includes(geminiData.dangerLevel)) {
+      return geminiData.dangerLevel;
+    }
+    const idText = `${scientificName} ${commonName}`.toLowerCase();
+    if (KNOWN_TOXIC_TAXA.some(t => idText.includes(t))) return 'toxic';
+    if (KNOWN_INVASIVE_TAXA.some(t => idText.includes(t))) return 'invasive';
+
+    const intro = (sections.intro || '').toLowerCase();
+    const invasiveSec = this.findWikiSectionText(sections, /invasive|noxious|weed|eradication|control/i).toLowerCase();
+    const toxicSec = this.findWikiSectionText(sections, /toxic|poison|phototoxic|hazard|health/i).toLowerCase();
+    const hasInvasiveHeading = Object.keys(sections).some(k => /as an invasive|invasive species|noxious weed|weed control|eradication/i.test(k));
+    const hasToxicHeading = Object.keys(sections).some(k => /toxic|poison|phototoxic|health hazard/i.test(k));
+
+    if (hasToxicHeading && /(severe burn|phytophotodermatitis|blister|urushiol|potentially lethal|fatal|highly toxic|poisonous to humans|severe skin)/i.test(`${intro} ${toxicSec}`)) {
+      return 'toxic';
+    }
+    if (/(phytophotodermatitis|urushiol|severe blistering|causes severe skin burns)/i.test(intro)) {
+      return 'toxic';
+    }
+    if (hasInvasiveHeading || /(highly invasive|aggressive invasive|noxious weed|declared invasive|invasive species in|listed as an invasive)/i.test(`${intro} ${invasiveSec.slice(0, 500)}`)) {
+      return 'invasive';
+    }
+    return 'safe';
+  }
+
+  async fetchLivePlantIntel(query, { uploadedImageUrl = null, geminiData = null, taxonHint = null } = {}) {
+    const cleanQ = String(query || '').trim();
+    if (!cleanQ) return null;
+
+    // 1. Query iNaturalist for real plant taxa + photos
+    let taxon = taxonHint || null;
+    if (!taxon || !taxon.id) {
+      const searchRes = await fetch(`https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(cleanQ)}&iconic_taxa=Plantae&per_page=5`);
+      if (searchRes.ok) {
+        const sData = await searchRes.json();
+        const cands = (sData.results || []).filter(t => t && t.name);
+        const ql = cleanQ.toLowerCase();
+        cands.sort((a, b) => {
+          const score = (t) => {
+            let s = 0;
+            if ((t.name || '').toLowerCase() === ql) s += 1000;
+            if ((t.preferred_common_name || '').toLowerCase() === ql) s += 900;
+            if (t.rank === 'species') s += 100;
+            if (t.default_photo) s += 50;
+            s += Math.min((t.observations_count || 0) / 1000, 40);
+            return s;
+          };
+          return score(b) - score(a);
+        });
+        taxon = cands[0] || null;
+      }
+    }
+
+    // Fetch rich taxon details (gallery photos + full ancestor taxonomy)
+    let taxonDetail = taxon;
+    if (taxon?.id) {
+      try {
+        const dRes = await fetch(`https://api.inaturalist.org/v1/taxa/${taxon.id}`);
+        if (dRes.ok) {
+          const dJson = await dRes.json();
+          if (dJson.results?.[0]) taxonDetail = dJson.results[0];
+        }
+      } catch {}
+    }
+
+    const scientific = taxonDetail?.name || geminiData?.scientific || cleanQ;
+    const rawCommon = taxonDetail?.preferred_common_name || geminiData?.species || scientific;
+    const commonName = rawCommon.replace(/\b\w/g, c => c.toUpperCase());
+
+    // Extract Wikipedia title cleanly from iNaturalist wikipedia_url if available
+    let wikiTitle = scientific;
+    if (taxonDetail?.wikipedia_url) {
+      const wm = taxonDetail.wikipedia_url.match(/\/wiki\/([^#?]+)/);
+      if (wm) wikiTitle = decodeURIComponent(wm[1]);
+    }
+
+    // 2. Query GBIF Species Match + Wikipedia full article in parallel
+    const [gbifRes, wikiRes] = await Promise.allSettled([
+      fetch(`https://api.gbif.org/v1/species/match?name=${encodeURIComponent(scientific)}`).then(r => r.ok ? r.json() : null),
+      fetch(`https://en.wikipedia.org/w/api.php?action=query&prop=extracts|pageimages&piprop=thumbnail&pithumbsize=720&explaintext=1&redirects=1&titles=${encodeURIComponent(wikiTitle)}&format=json&origin=*`).then(r => r.ok ? r.json() : null)
+    ]);
+
+    const gbif = gbifRes.status === 'fulfilled' && gbifRes.value?.matchType !== 'NONE' ? gbifRes.value : null;
+    const wikiPage = wikiRes.status === 'fulfilled' ? Object.values(wikiRes.value?.query?.pages || {})[0] : null;
+    const hasWiki = wikiPage && !wikiPage.missing && wikiPage.extract;
+    const sections = hasWiki ? this.parseWikiSections(wikiPage.extract) : { intro: '' };
+
+    // Build real photo gallery from user upload + iNaturalist + Wikipedia
+    const gallery = [];
+    const seen = new Set();
+    const pushPhoto = (url, credit) => {
+      const safe = this.safeMediaUrl(url);
+      if (!safe || safe === 'assets/leaf-mark.png' || seen.has(safe)) return;
+      seen.add(safe);
+      gallery.push({ url: safe, credit: credit || 'Reference photo' });
+    };
+    if (uploadedImageUrl) pushPhoto(uploadedImageUrl, 'Your uploaded photo');
+    if (taxonDetail?.taxon_photos?.length) {
+      for (const tp of taxonDetail.taxon_photos) {
+        const p = tp.photo || {};
+        pushPhoto(p.medium_url || p.large_url || p.url, p.attribution || 'iNaturalist contributor');
+        if (gallery.length >= 7) break;
+      }
+    } else if (taxonDetail?.default_photo) {
+      pushPhoto(taxonDetail.default_photo.medium_url || taxonDetail.default_photo.url, taxonDetail.default_photo.attribution || 'iNaturalist contributor');
+    }
+    if (wikiPage?.thumbnail?.source && gallery.length < 7) {
+      pushPhoto(wikiPage.thumbnail.source, 'Wikipedia / Wikimedia Commons');
+    }
+
+    if (!taxonDetail && !gbif && !hasWiki && !geminiData) return null;
+
+    // Build authoritative taxonomy tree
+    const anc = {};
+    for (const a of (taxonDetail?.ancestors || [])) {
+      if (['kingdom', 'phylum', 'class', 'order', 'family', 'genus'].includes(a.rank)) {
+        anc[a.rank] = a.name;
+      }
+    }
+    const parts = scientific.split(/\s+/);
+    const taxonomy = {
+      scientificWithAuthor: gbif?.scientificName || scientific,
+      canonical: gbif?.canonicalName || scientific,
+      speciesEpithet: geminiData?.speciesEpithet || (parts.length >= 2 ? parts[1] : '—'),
+      genus: gbif?.genus || anc.genus || geminiData?.genus || parts[0] || '—',
+      family: gbif?.family || anc.family || geminiData?.family || '—',
+      order: gbif?.order || anc.order || geminiData?.order || '—',
+      class: gbif?.class || anc.class || '—',
+      phylum: gbif?.phylum || anc.phylum || '—',
+      kingdom: gbif?.kingdom || anc.kingdom || 'Plantae',
+      status: gbif?.status || (taxonDetail ? 'VERIFIED TAXON' : 'LIVE LOOKUP'),
+      observations: taxonDetail?.observations_count ? Number(taxonDetail.observations_count).toLocaleString() : '—'
+    };
+
+    const dangerLevel = this.classifyLivePlant({ commonName, scientificName: scientific, sections, geminiData });
+    const isSafe = dangerLevel === 'safe';
+
+    const descSentences = this.pickSentences(sections.intro, 3, 260);
+    const description = geminiData?.description || descSentences.join(' ') || `${commonName} (${scientific}) is a plant species cataloged in iNaturalist and GBIF.`;
+
+    const controlText = this.findWikiSectionText(sections, /control|eradication|management|removal|chemical|mechanical/i)
+      || this.findWikiSectionText(sections, /invasive|impact/i);
+    const careText = this.findWikiSectionText(sections, /cultivation|care|growing|horticulture|propagation|planting|uses/i);
+    const toxicText = this.findWikiSectionText(sections, /toxic|poison|phototoxic|hazard|health|safety/i);
+    const featureText = this.findWikiSectionText(sections, /description|morphology|identif/i);
+    const lookalikeText = this.findWikiSectionText(sections, /similar species|confusion|look.?alike/i);
+    const habitatText = this.findWikiSectionText(sections, /distribution|habitat|range|ecology/i);
+
+    // Build concrete Kill / Eradicate vs Nurture / Care steps using live internet text + structured guidance
+    let actionTitle = 'How to Nurture & Care For';
+    let stopProtocol = [];
+    let safetyWarnings = Array.isArray(geminiData?.safetyWarnings) ? [...geminiData.safetyWarnings] : [];
+    let careSpecs = geminiData?.careSpecs || null;
+
+    if (dangerLevel === 'invasive') {
+      actionTitle = 'How to Kill & Eradicate';
+      const wikiSteps = this.pickSentences(controlText, 3, 210);
+      stopProtocol = geminiData?.stopProtocol?.length
+        ? geminiData.stopProtocol
+        : [
+            ...wikiSteps,
+            'Wear gloves and cut stems near ground level before seeds mature — never compost or scatter root/stem fragments.',
+            'Bag all cut canes, seed heads, and dug-out rhizomes in heavy contractor bags for landfill disposal.',
+            'Re-inspect monthly across the growing season to eliminate resprouts and replant cleared soil with local natives.'
+          ].slice(0, 6);
+      if (!safetyWarnings.length) {
+        safetyWarnings.push('Do not mow or rototill rhizome-forming invasives; tiny fragments create new infestations.');
+      }
+    } else if (dangerLevel === 'toxic') {
+      actionTitle = 'Safety Warnings & How to Kill / Remove';
+      const wikiSteps = this.pickSentences(`${toxicText} ${controlText}`, 3, 210);
+      stopProtocol = geminiData?.stopProtocol?.length
+        ? geminiData.stopProtocol
+        : [
+            ...wikiSteps,
+            'Wear long sleeves, waterproof gloves, and eye protection — avoid touching sap or foliage directly.',
+            'Never burn or string-trim toxic species (smoke and flying sap droplets cause severe burns or respiratory injury).',
+            'Sever roots below the crown, seal all material in labeled plastic bags, and wash skin/tools immediately with cool soapy water.'
+          ].slice(0, 6);
+      if (!safetyWarnings.length) {
+        safetyWarnings.push('Keep children and pets away; seek medical attention immediately for severe skin or eye exposure.');
+      }
+    } else {
+      actionTitle = 'How to Nurture & Care For';
+      const wikiSteps = this.pickSentences(careText, 3, 210);
+      stopProtocol = geminiData?.stopProtocol?.length
+        ? geminiData.stopProtocol
+        : [
+            ...wikiSteps,
+            'Provide appropriate light matching its natural habitat and keep soil well-drained (avoid waterlogged roots).',
+            'Water deeply at the base when top 1–2 inches of soil dry out, and mulch around roots to retain moisture.',
+            'Prune dead blooms or damaged foliage cleanly and avoid harsh broad-spectrum pesticides to support pollinators.'
+          ].slice(0, 6);
+      if (!careSpecs) {
+        careSpecs = {
+          sunlight: /full sun|sunny/i.test(careText + habitatText) ? 'Full Sun (6+ hrs/day)' : /shade|understory|forest/i.test(careText + habitatText) ? 'Partial to Full Shade' : 'Bright Indirect / Part Sun',
+          water: /drought|dry|arid|desert/i.test(careText + habitatText) ? 'Low — Let soil dry thoroughly' : /wetland|moist|riparian|bog/i.test(careText + habitatText) ? 'High — Keep soil consistently moist' : 'Moderate — Top 1–2 in. dry between waterings',
+          soil: /well-drained|well drained|sandy|loam/i.test(careText + habitatText) ? 'Well-drained loamy or sandy mix' : 'Rich, breathable well-draining soil',
+          habitat: this.pickSentences(habitatText, 1, 110)[0] || 'Check local USDA hardiness zone'
+        };
+      }
+    }
+
+    const sources = [];
+    if (taxonDetail?.id) sources.push({ label: 'iNaturalist', url: `https://www.inaturalist.org/taxa/${taxonDetail.id}` });
+    if (hasWiki && wikiPage?.title) sources.push({ label: 'Wikipedia', url: `https://en.wikipedia.org/wiki/${encodeURIComponent(wikiPage.title.replace(/ /g, '_'))}` });
+    else if (taxonDetail?.wikipedia_url) sources.push({ label: 'Wikipedia', url: this.safeExternalUrl(taxonDetail.wikipedia_url) });
+    if (gbif?.usageKey) sources.push({ label: 'GBIF Taxonomy', url: `https://www.gbif.org/species/${gbif.usageKey}` });
+
+    const botanicalFeatures = geminiData?.botanicalFeatures?.length
+      ? geminiData.botanicalFeatures
+      : this.pickSentences(featureText, 3, 190);
+    const lookalikeWarning = geminiData?.lookalikeWarning || this.pickSentences(lookalikeText, 2, 210).join(' ');
+    const habitatNote = geminiData?.habitat || this.pickSentences(habitatText, 2, 210).join(' ');
+
+    const sourceNames = [
+      geminiData ? 'Gemini 2.5' : null,
+      taxonDetail ? 'iNaturalist' : null,
+      gbif ? 'GBIF' : null,
+      hasWiki ? 'Wikipedia' : null
+    ].filter(Boolean);
+
+    return {
+      species: commonName,
+      scientific: taxonomy.scientificWithAuthor,
+      canonicalScientific: taxonomy.canonical,
+      family: taxonomy.family,
+      taxonomy,
+      dangerLevel,
+      dangerTitle: dangerLevel === 'invasive'
+        ? 'Invasive — High Danger'
+        : dangerLevel === 'toxic'
+          ? 'Caution — Toxic Plant'
+          : 'Safe / Beneficial Plant',
+      threatScore: dangerLevel === 'invasive' ? (geminiData?.threatScore || 90) : dangerLevel === 'toxic' ? (geminiData?.threatScore || 86) : 0,
+      confidenceScore: geminiData?.confidenceScore || (gbif?.confidence || (taxonDetail ? 96 : 82)),
+      isWeed: !isSafe,
+      isBeneficial: isSafe,
+      description,
+      actionTitle,
+      stopProtocol,
+      safetyWarnings,
+      careSpecs,
+      botanicalFeatures,
+      lookalikeWarning,
+      habitatNote,
+      nativeAlternatives: geminiData?.nativeAlternatives || (isSafe ? 'Pollinator-friendly native perennials and companion herbs suited to your hardiness zone.' : 'Local native shrubs, grasses, and wildflowers recommended by your state extension service.'),
+      imageUrl: gallery[0]?.url || 'assets/leaf-mark.png',
+      gallery,
+      sources: sources.filter(s => s.url),
+      aiPoweredBy: sourceNames.join(' + ') || 'Live Botanical Lookup'
+    };
+  }
+
+  displayUnmatchedPhotoModal(imageDataUrl) {
+    const body = document.getElementById('resultModalBody');
+    if (!body) return;
+    body.innerHTML = `
+      <div class="result-top">
+        <div class="result-media-col">
+          <img src="${this.escapeHtml(this.safeMediaUrl(imageDataUrl))}" class="result-img" alt="Uploaded plant photo">
+        </div>
+        <div class="result-info">
+          <div class="result-chips">
+            <span class="badge-chip soft-warn">Needs Plant Name</span>
+            <span class="badge-chip soft-neutral">Zero Fake Guesses</span>
+          </div>
+          <h2 class="result-species">Finish Identifying This Photo</h2>
+          <div class="unmatched-banner">
+            Automatic photo-to-species vision AI requires connecting the Gemini proxy URL in <code>config.js</code>. Rather than guessing randomly, search your plant below to pull <strong>real photos, scientific species, taxonomy, descriptions, and how to kill or nurture it</strong> straight from iNaturalist, GBIF &amp; Wikipedia.
+          </div>
+          <form id="resultInlineSearchForm" class="plant-search-row">
+            <div class="search-field full">
+              <i data-lucide="search"></i>
+              <input type="text" id="resultInlineSearchInput" placeholder="Type plant name (e.g. Giant Hogweed, Lavender, Poison Ivy)..." autocomplete="off">
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">Pull Live Data</button>
+          </form>
+          <div id="resultInlineSuggest" class="plant-suggest-list hidden" style="margin-top:8px;"></div>
+        </div>
+      </div>
+      <div class="quick-species-wrap">
+        <span class="quick-species-label">Popular lookups:</span>
+        <div class="candidate-bar">
+          ${['Japanese knotweed', 'Giant hogweed', 'Poison ivy', 'Kudzu', 'Asclepias syriaca', 'Lavandula angustifolia', 'Monstera deliciosa', 'Helianthus annuus']
+            .map(n => `<button type="button" class="candidate-chip" data-unmatched-pick="${this.escapeHtml(n)}">${this.escapeHtml(n)}</button>`).join('')}
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-secondary" id="resUnmatchedClose">Close</button>
+      </div>
+    `;
+    const inp = body.querySelector('#resultInlineSearchInput');
+    const sug = body.querySelector('#resultInlineSuggest');
+    inp?.addEventListener('input', () => {
+      clearTimeout(this.suggestTimer);
+      const q = inp.value.trim();
+      if (q.length < 2) { sug?.classList.add('hidden'); return; }
+      this.suggestTimer = setTimeout(() => this.renderPlantSuggestions(q, sug, (picked) => {
+        this.closeModal('resultModal');
+        document.getElementById('scannerModal')?.classList.add('active');
+        this.runLivePlantLookup(picked.name || picked.preferred_common_name, { uploadedImageUrl: imageDataUrl, dispatchIfDanger: false, taxonHint: picked });
+      }), 240);
+    });
+    body.querySelector('#resultInlineSearchForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const q = (inp?.value || '').trim();
+      if (q.length < 2) return;
+      this.closeModal('resultModal');
+      document.getElementById('scannerModal')?.classList.add('active');
+      this.runLivePlantLookup(q, { uploadedImageUrl: imageDataUrl, dispatchIfDanger: false });
+    });
+    body.querySelectorAll('[data-unmatched-pick]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.closeModal('resultModal');
+        document.getElementById('scannerModal')?.classList.add('active');
+        this.runLivePlantLookup(btn.getAttribute('data-unmatched-pick'), { uploadedImageUrl: imageDataUrl, dispatchIfDanger: false });
+      });
+    });
+    body.querySelector('#resUnmatchedClose')?.addEventListener('click', () => this.closeModal('resultModal'));
+    document.getElementById('resultModal')?.classList.add('active');
+    this.initLucide();
   }
 
   displayResultModal(result, dispatchRecord = null) {
@@ -2097,6 +2565,8 @@ class PlantPatrolApp {
     if (!body) return;
     const isSafe = result.dangerLevel === 'safe' || result.isWeed === false;
     const badgeCls = isSafe ? 'soft-safe' : result.dangerLevel === 'toxic' ? 'soft-warn' : 'soft-danger';
+    const tax = result.taxonomy || {};
+    const gallery = (result.gallery && result.gallery.length) ? result.gallery : [{ url: result.imageUrl || 'assets/leaf-mark.png', credit: '' }];
 
     const dispatchBanner = (!isSafe && dispatchRecord) ? `
       <div class="result-alert-dispatched">
@@ -2111,72 +2581,149 @@ class PlantPatrolApp {
     const safeBanner = isSafe ? `
       <div class="result-safe-banner">
         <i data-lucide="check-circle-2"></i>
-        <div><strong>Confirmed Not a Weed:</strong> This plant is harmless or beneficial. No alert dispatched and no removal needed.</div>
+        <div><strong>Beneficial / Non-Invasive Plant:</strong> Safe to keep and nurture. Follow the care guide below to help it thrive.</div>
+      </div>
+    ` : '';
+
+    const warningBox = (!isSafe && (result.safetyWarnings || []).length) ? `
+      <div class="result-box warn">
+        <div class="result-box-head"><i data-lucide="triangle-alert"></i><span>Safety Warnings</span></div>
+        <ul class="result-list">
+          ${result.safetyWarnings.map(w => `<li>${this.escapeHtml(w)}</li>`).join('')}
+        </ul>
+      </div>
+    ` : '';
+
+    const careSpecsHtml = (isSafe && result.careSpecs) ? `
+      <div class="care-specs-grid">
+        ${result.careSpecs.sunlight ? `<div class="care-spec-item"><strong>Sunlight</strong>${this.escapeHtml(result.careSpecs.sunlight)}</div>` : ''}
+        ${result.careSpecs.water ? `<div class="care-spec-item"><strong>Watering</strong>${this.escapeHtml(result.careSpecs.water)}</div>` : ''}
+        ${result.careSpecs.soil ? `<div class="care-spec-item"><strong>Soil</strong>${this.escapeHtml(result.careSpecs.soil)}</div>` : ''}
+        ${result.careSpecs.habitat ? `<div class="care-spec-item"><strong>Natural Habitat</strong>${this.escapeHtml(result.careSpecs.habitat)}</div>` : ''}
       </div>
     ` : '';
 
     body.innerHTML = `
       <div class="result-top">
-        <img src="${this.escapeHtml(result.imageUrl)}" class="result-img" alt="${this.escapeHtml(result.species)}">
+        <div class="result-media-col">
+          <img src="${this.escapeHtml(this.safeMediaUrl(gallery[0].url))}" class="result-img" id="resultHeroImg" alt="${this.escapeHtml(result.species)}">
+          ${gallery.length > 1 ? `
+            <div class="result-gallery">
+              ${gallery.slice(0, 4).map((g, i) => `
+                <button type="button" class="result-gallery-thumb ${i === 0 ? 'active' : ''}" data-gal-idx="${i}" title="${this.escapeHtml(g.credit || 'Reference photo')}">
+                  <img src="${this.escapeHtml(this.safeMediaUrl(g.url))}" alt="" loading="lazy">
+                </button>
+              `).join('')}
+            </div>
+          ` : ''}
+          <div class="result-photo-credit" id="resultPhotoCredit">${this.escapeHtml(gallery[0].credit || '')}</div>
+        </div>
         <div class="result-info">
           <div class="result-chips">
             <span class="badge-chip ${badgeCls}">${this.escapeHtml(result.dangerTitle)}</span>
-            <span class="badge-chip soft-blue">${this.escapeHtml(String(result.confidenceScore || 98.4))}% Match</span>
-            <span class="badge-chip soft-neutral">${this.escapeHtml(result.aiPoweredBy || 'Gemini Vision')}</span>
+            <span class="badge-chip soft-blue">${this.escapeHtml(String(result.confidenceScore || 95))}% Confidence</span>
+            <span class="badge-chip soft-neutral">${this.escapeHtml(result.aiPoweredBy || 'Live Lookup')}</span>
           </div>
           <h2 class="result-species">${this.escapeHtml(result.species)}</h2>
-          <div class="result-sci">${this.escapeHtml(result.scientific)} • ${this.escapeHtml(result.family || '')}</div>
+          <div class="result-sci">${this.escapeHtml(result.scientific)}${result.family ? ` • ${this.escapeHtml(result.family)}` : ''}</div>
           <div class="threat-box">
             <div class="threat-row">
               <span>Ecological Threat</span>
-              <span>${isSafe ? '0% — Safe' : `${this.escapeHtml(result.threatScore)}% Threat`}</span>
+              <span>${isSafe ? '0% — Safe & Beneficial' : `${this.escapeHtml(result.threatScore)}% Threat`}</span>
             </div>
             <div class="threat-track">
               <div class="threat-fill ${result.dangerLevel}" style="width:${isSafe ? 4 : Math.max(result.threatScore || 70, 10)}%;"></div>
             </div>
           </div>
-          <p style="font-size:0.84rem;color:var(--text-secondary);line-height:1.48;">${this.escapeHtml(result.description)}</p>
+          <p style="font-size:0.84rem;color:var(--text-secondary);line-height:1.5;">${this.escapeHtml(result.description)}</p>
+          ${(result.sources || []).length ? `
+            <div class="result-sources-row">
+              <span style="font-size:0.68rem;font-weight:700;color:var(--text-tertiary);text-transform:uppercase;">Live Sources:</span>
+              ${result.sources.map(s => `<a href="${this.escapeHtml(this.safeExternalUrl(s.url))}" target="_blank" rel="noopener noreferrer" class="source-pill-link">${this.escapeHtml(s.label)} ↗</a>`).join('')}
+            </div>
+          ` : ''}
         </div>
       </div>
 
       ${dispatchBanner}
       ${safeBanner}
 
+      <div class="result-box">
+        <div class="result-box-head"><i data-lucide="dna"></i><span>Scientific Classification &amp; Species</span></div>
+        <div class="taxonomy-grid">
+          <div class="tax-cell"><div class="tax-label">Kingdom</div><div class="tax-value">${this.escapeHtml(tax.kingdom || 'Plantae')}</div></div>
+          <div class="tax-cell"><div class="tax-label">Class</div><div class="tax-value">${this.escapeHtml(tax.class || '—')}</div></div>
+          <div class="tax-cell"><div class="tax-label">Order</div><div class="tax-value">${this.escapeHtml(tax.order || '—')}</div></div>
+          <div class="tax-cell"><div class="tax-label">Family</div><div class="tax-value">${this.escapeHtml(tax.family || result.family || '—')}</div></div>
+          <div class="tax-cell"><div class="tax-label">Genus</div><div class="tax-value italic">${this.escapeHtml(tax.genus || '—')}</div></div>
+          <div class="tax-cell"><div class="tax-label">Species</div><div class="tax-value italic">${this.escapeHtml(tax.speciesEpithet || '—')}</div></div>
+          <div class="tax-cell"><div class="tax-label">Status</div><div class="tax-value">${this.escapeHtml(tax.status || 'VERIFIED')}</div></div>
+          <div class="tax-cell"><div class="tax-label">iNat Sightings</div><div class="tax-value">${this.escapeHtml(tax.observations || '—')}</div></div>
+        </div>
+      </div>
+
+      ${warningBox}
+
       <div class="result-box ${isSafe ? 'care' : 'stop'}">
         <div class="result-box-head">
           <i data-lucide="${isSafe ? 'sprout' : 'shield-alert'}"></i>
-          <span>${isSafe ? 'Keep It Growing — Care Guide' : 'Stop It — Containment & Safety Protocol'}</span>
+          <span>${this.escapeHtml(result.actionTitle || (isSafe ? 'How to Nurture & Care For' : 'How to Kill & Eradicate'))}</span>
         </div>
         <ul class="result-list">
           ${(result.stopProtocol || []).map(step => `<li>${this.escapeHtml(step)}</li>`).join('')}
         </ul>
+        ${careSpecsHtml}
       </div>
 
       ${(result.botanicalFeatures || []).length ? `
         <div class="result-box">
-          <div class="result-box-head"><i data-lucide="microscope"></i><span>Key Identification Traits</span></div>
+          <div class="result-box-head"><i data-lucide="microscope"></i><span>Botanical Description &amp; Traits</span></div>
           <ul class="result-list">
             ${result.botanicalFeatures.map(f => `<li>${this.escapeHtml(f)}</li>`).join('')}
           </ul>
         </div>
       ` : ''}
 
-      <div class="result-box">
-        <div class="result-box-head"><i data-lucide="leaf"></i><span>${isSafe ? 'Companion Plants' : 'Native Replacements'}</span></div>
-        <p style="font-size:0.83rem;color:var(--text-secondary);">${this.escapeHtml(result.nativeAlternatives || 'Local native perennials')}</p>
-        <div style="margin-top:10px;">
-          <span style="font-size:0.72rem;color:var(--text-tertiary);font-weight:600;">Switch / compare species:</span>
-          <div class="candidate-bar">
-            ${Object.entries(SAMPLE_PLANT_PRESETS).map(([k, p]) => `<button type="button" class="candidate-chip" data-cand="${k}">${this.escapeHtml(p.species)}</button>`).join('')}
-          </div>
+      ${(result.lookalikeWarning || result.habitatNote) ? `
+        <div class="result-box">
+          <div class="result-box-head"><i data-lucide="globe"></i><span>Habitat &amp; Lookalike Notes</span></div>
+          ${result.habitatNote ? `<p style="font-size:0.82rem;color:var(--text-secondary);margin-bottom:6px;line-height:1.48;"><strong>Distribution / Habitat:</strong> ${this.escapeHtml(result.habitatNote)}</p>` : ''}
+          ${result.lookalikeWarning ? `<p style="font-size:0.82rem;color:var(--text-secondary);line-height:1.48;"><strong>Lookalikes:</strong> ${this.escapeHtml(result.lookalikeWarning)}</p>` : ''}
         </div>
+      ` : ''}
+
+      <div class="result-box">
+        <div class="result-box-head"><i data-lucide="search"></i><span>Look Up Another Plant Live</span></div>
+        <form id="resultQuickLookupForm" class="plant-search-row">
+          <div class="search-field full">
+            <i data-lucide="globe"></i>
+            <input type="text" id="resultQuickLookupInput" placeholder="Search any plant name straight from the internet..." autocomplete="off">
+          </div>
+          <button type="submit" class="btn btn-secondary btn-sm">Search</button>
+        </form>
       </div>
 
       <div class="form-actions">
         <button type="button" class="btn btn-secondary" id="resDismissBtn">Dismiss</button>
+        ${(!isSafe && !dispatchRecord) ? `<button type="button" class="btn btn-danger-soft" id="resDispatchNowBtn"><i data-lucide="siren"></i> Send Danger Alert</button>` : ''}
         <button type="button" class="btn btn-primary" id="resTagMapBtn"><i data-lucide="map-pin"></i> Tag on Map</button>
       </div>
     `;
+
+    // Gallery thumbnail switcher
+    const heroImg = body.querySelector('#resultHeroImg');
+    const creditEl = body.querySelector('#resultPhotoCredit');
+    body.querySelectorAll('[data-gal-idx]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-gal-idx'));
+        const item = gallery[idx];
+        if (!item || !heroImg) return;
+        heroImg.src = this.safeMediaUrl(item.url);
+        if (creditEl) creditEl.textContent = item.credit || '';
+        body.querySelectorAll('[data-gal-idx]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+      });
+    });
 
     body.querySelector('#resDismissBtn')?.addEventListener('click', () => this.closeModal('resultModal'));
     body.querySelector('#resTagMapBtn')?.addEventListener('click', () => {
@@ -2188,14 +2735,22 @@ class PlantPatrolApp {
       this.switchTab('alerts');
       this.switchAlertsSubTab('outbox');
     });
-    body.querySelectorAll('[data-cand]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const preset = SAMPLE_PLANT_PRESETS[btn.getAttribute('data-cand')];
-        if (!preset) return;
-        const updated = { ...preset, imageUrl: this.selectedImageData || preset.imageUrl, aiPoweredBy: 'Manual Compare' };
-        this.activeAnalysisResult = updated;
-        this.displayResultModal(updated, null);
+    body.querySelector('#resDispatchNowBtn')?.addEventListener('click', async () => {
+      const rec = await this.dispatchDangerAlert(result, {
+        source: 'Manual Alert from Live Lookup',
+        locationText: 'Pending Map Pin',
+        lat: 37.7749,
+        lng: -122.4194
       });
+      this.displayResultModal(result, rec);
+    });
+    body.querySelector('#resultQuickLookupForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const q = (body.querySelector('#resultQuickLookupInput')?.value || '').trim();
+      if (q.length < 2) return;
+      this.closeModal('resultModal');
+      document.getElementById('scannerModal')?.classList.add('active');
+      this.runLivePlantLookup(q, { uploadedImageUrl: null, dispatchIfDanger: false });
     });
 
     document.getElementById('resultModal')?.classList.add('active');

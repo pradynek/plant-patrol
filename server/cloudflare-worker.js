@@ -78,25 +78,35 @@ export default {
 Analyze the plant image accurately.
 CRITICAL RULES:
 1. DO NOT label normal flowers, houseplants, succulents, herbs/crops, or beneficial native wildflowers as weeds.
-2. For safe non-weed plants: set dangerLevel="safe", dangerTitle="Safe / Non-Weed Plant", threatScore=0, isWeed=false, care tips in stopProtocol, companion plants in nativeAlternatives.
-3. Only set dangerLevel="invasive" for genuine high-risk invasive species.
-4. Only set dangerLevel="toxic" for real contact-toxic/phototoxic plants.
+2. For safe/beneficial/native/ornamental plants: set dangerLevel="safe", dangerTitle="Safe / Beneficial Plant", threatScore=0, isWeed=false, isBeneficial=true, put concrete HOW TO NURTURE & CARE steps (sunlight, water, soil, pruning/propagation) in stopProtocol, and companion plants in nativeAlternatives.
+3. Only set dangerLevel="invasive" for genuine high-risk invasive species, and put concrete HOW TO KILL / ERADICATE steps (cutting, root removal, bagging/disposal, monitoring) in stopProtocol.
+4. Only set dangerLevel="toxic" for real contact-toxic/phototoxic/poisonous plants, and put PPE, safe removal, and disposal steps in stopProtocol.
 ${fileName ? `Filename hint: "${fileName}".` : ''}
 Respond ONLY with valid JSON:
 {
   "species": "Common Name",
   "scientific": "Latin binomial name",
+  "speciesEpithet": "Second word of binomial",
+  "genus": "Genus",
   "family": "Botanical Family",
+  "order": "Botanical Order",
   "dangerLevel": "safe" | "invasive" | "toxic",
-  "dangerTitle": "Safe / Non-Weed Plant" | "Invasive — High Danger" | "Caution — Toxic Sap",
+  "dangerTitle": "Safe / Beneficial Plant" | "Invasive — High Danger" | "Caution — Toxic Plant",
   "threatScore": number,
   "confidenceScore": number,
   "isWeed": boolean,
-  "botanicalFeatures": ["3 concise traits"],
-  "lookalikeWarning": "Brief note",
-  "description": "2 concise sentences.",
-  "stopProtocol": ["3 concise steps"],
-  "nativeAlternatives": "Companions or native replacements"
+  "isBeneficial": boolean,
+  "nativeRange": "Region(s)",
+  "habitat": "Typical habitat",
+  "toxicity": "None, or brief toxicity note",
+  "bloomSeason": "Season(s)",
+  "botanicalFeatures": ["3-4 concise visual ID traits"],
+  "lookalikeWarning": "Brief lookalike comparison",
+  "description": "2-3 concise informative sentences.",
+  "stopProtocol": ["4-5 concrete actionable steps to eradicate (if harmful) OR nurture/grow (if beneficial)"],
+  "safetyWarnings": ["Any PPE or pet/skin warnings, empty array if harmless"],
+  "careSpecs": { "sunlight": "...", "water": "...", "soil": "...", "propagation": "..." },
+  "nativeAlternatives": "Companions (if safe) or native replacements (if invasive)"
 }`;
         const parsed = await callGemini(env.GEMINI_API_KEY, [
           { parts: [{ inlineData: { mimeType, data: base64Data } }, { text: prompt }] }

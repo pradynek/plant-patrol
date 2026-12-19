@@ -1,4 +1,4 @@
-const CACHE_NAME = 'plant-patrol-v15';
+const CACHE_NAME = 'plant-patrol-v16';
 const CORE_ASSETS = [
   './',
   './index.html',

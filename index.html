@@ -74,10 +74,6 @@
             <i data-lucide="compass"></i>
             <span>Feed</span>
           </button>
-          <button type="button" class="nav-tab" data-tab="guide">
-            <i data-lucide="book-open"></i>
-            <span>Guide</span>
-          </button>
           <button type="button" class="nav-tab" data-tab="alerts">
             <i data-lucide="bell-ring"></i>
             <span>Alerts</span>
@@ -109,11 +105,22 @@
             <span class="badge-counter hidden" id="headerOutboxBadge">0</span>
           </button>
 
-          <button type="button" class="profile-chip" id="openLoginBtn" aria-label="Account and Nickname">
+          <div class="auth-btn-group" id="headerAuthGuest">
+            <button type="button" class="btn btn-secondary btn-sm btn-auth" id="openSignInBtn">
+              <i data-lucide="log-in"></i>
+              <span>Sign In</span>
+            </button>
+            <button type="button" class="btn btn-primary btn-sm btn-auth" id="openCreateAccountBtn">
+              <i data-lucide="user-plus"></i>
+              <span>Create Account</span>
+            </button>
+          </div>
+
+          <button type="button" class="profile-chip hidden" id="openProfileBtn" aria-label="Your Profile">
             <span class="profile-avatar" id="headerAvatar">
               <i data-lucide="user"></i>
             </span>
-            <span class="profile-label" id="headerNickname">Sign In</span>
+            <span class="profile-label" id="headerNickname">Profile</span>
           </button>
 
           <button type="button" class="icon-btn" id="openSettingsBtn" aria-label="Open Settings" title="Settings">
@@ -216,22 +223,7 @@
         <div class="card-grid" id="sightingsGrid"></div>
       </section>
 
-      <!-- 3. FIELD GUIDE VIEW -->
-      <section id="view-guide" class="view-panel">
-        <div class="section-header centered">
-          <h1>Botanical Field Guide</h1>
-          <p>Quickly tell high-risk invasive species apart from toxic hazards and protected native plants.</p>
-          <div class="segmented-mini center-seg" id="guideFilterGroup">
-            <button type="button" class="seg-btn active" data-guide-filter="all">All Species</button>
-            <button type="button" class="seg-btn" data-guide-filter="invasive">Invasive</button>
-            <button type="button" class="seg-btn" data-guide-filter="toxic">Toxic</button>
-            <button type="button" class="seg-btn" data-guide-filter="safe">Safe &amp; Native</button>
-          </div>
-        </div>
-        <div class="card-grid" id="guideGrid"></div>
-      </section>
-
-      <!-- 4. ALERTS, AI VERIFICATION, DIRECTORY & PASSCODE VAULT -->
+      <!-- 3. ALERTS, AI VERIFICATION, DIRECTORY & PASSCODE VAULT -->
       <section id="view-alerts" class="view-panel">
         <div class="section-header centered">
           <span class="eyebrow-pill"><i data-lucide="shield-check"></i> AI-Verified Community Alert Service</span>
@@ -798,7 +790,7 @@
         <div class="modal-title">
           <i data-lucide="scan-line"></i>
           <span>AI Plant Scanner</span>
-          <span class="pill-chip emerald-chip">Gemini 2.5 Vision</span>
+          <span class="pill-chip emerald-chip">Live Internet Botanical AI</span>
         </div>
         <button type="button" class="modal-close" id="closeScannerBtn" aria-label="Close"><i data-lucide="x"></i></button>
       </div>
@@ -806,6 +798,7 @@
         <div class="segmented-mini full-width" id="scannerModeTabs">
           <button type="button" class="seg-btn active" id="tabModeUpload"><i data-lucide="upload"></i> Upload</button>
           <button type="button" class="seg-btn" id="tabModeCamera"><i data-lucide="camera"></i> Camera</button>
+          <button type="button" class="seg-btn" id="tabModeSearch"><i data-lucide="globe"></i> Search Live</button>
         </div>
 
         <div class="upload-dropzone" id="dropzone">
@@ -824,6 +817,32 @@
           </button>
         </div>
 
+        <div class="live-search-panel hidden" id="liveSearchPanel">
+          <form id="livePlantSearchForm" class="plant-search-row">
+            <div class="search-field full">
+              <i data-lucide="search"></i>
+              <input type="text" id="plantSearchInput" placeholder="Search any plant (e.g. Poison Ivy, Kudzu, Lavender, Monstera)..." autocomplete="off">
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm" id="searchPlantSubmitBtn">
+              <i data-lucide="sparkles"></i> Lookup
+            </button>
+          </form>
+          <div id="plantSuggestList" class="plant-suggest-list hidden"></div>
+          <div class="quick-species-wrap">
+            <span class="quick-species-label">Try live lookup from iNaturalist, GBIF &amp; Wikipedia:</span>
+            <div class="candidate-bar" id="quickSpeciesChips">
+              <button type="button" class="candidate-chip" data-live-plant="Japanese knotweed">Japanese Knotweed</button>
+              <button type="button" class="candidate-chip" data-live-plant="Giant hogweed">Giant Hogweed</button>
+              <button type="button" class="candidate-chip" data-live-plant="Poison ivy">Poison Ivy</button>
+              <button type="button" class="candidate-chip" data-live-plant="Kudzu">Kudzu Vine</button>
+              <button type="button" class="candidate-chip" data-live-plant="Asclepias syriaca">Monarch Milkweed</button>
+              <button type="button" class="candidate-chip" data-live-plant="Lavandula angustifolia">Lavender</button>
+              <button type="button" class="candidate-chip" data-live-plant="Monstera deliciosa">Monstera</button>
+              <button type="button" class="candidate-chip" data-live-plant="Helianthus annuus">Sunflower</button>
+            </div>
+          </div>
+        </div>
+
         <div class="preview-area hidden" id="previewArea">
           <img id="previewImage" src="" alt="Selected plant preview">
           <div class="preview-actions">
@@ -831,15 +850,15 @@
               <i data-lucide="rotate-ccw"></i> Change
             </button>
             <button type="button" class="btn btn-primary" id="runAnalysisBtn">
-              <i data-lucide="sparkles"></i> Analyze with AI
+              <i data-lucide="sparkles"></i> Identify &amp; Pull Live Data
             </button>
           </div>
         </div>
 
         <div class="ai-loading hidden" id="aiLoading">
           <div class="apple-spinner"></div>
-          <h3 id="aiLoadingTitle">Analyzing with Gemini Vision...</h3>
-          <p id="aiLoadingDesc">Checking leaf anatomy, petals, and taxonomy to distinguish safe plants from invasive threats.</p>
+          <h3 id="aiLoadingTitle">Querying Botanical AI &amp; Internet Databases...</h3>
+          <p id="aiLoadingDesc">Pulling real photos, scientific taxonomy, descriptions, and eradication or care instructions from iNaturalist, GBIF &amp; Wikipedia.</p>
         </div>
       </div>
     </div>
@@ -1134,7 +1153,11 @@
                   <div class="settings-desc" id="settingsAccountDesc">Pick a nickname for sightings &amp; alerts.</div>
                 </div>
               </div>
-              <button type="button" class="btn btn-secondary btn-sm" id="settingsOpenLoginBtn">Manage</button>
+              <div class="settings-auth-btns" id="settingsAuthGuest">
+                <button type="button" class="btn btn-secondary btn-sm" id="settingsSignInBtn">Sign In</button>
+                <button type="button" class="btn btn-primary btn-sm" id="settingsCreateAccountBtn">Create Account</button>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm hidden" id="settingsOpenLoginBtn">Manage</button>
             </div>
           </div>
         </div>
@@ -1270,11 +1293,12 @@
       <div class="sheet-handle"></div>
       <div class="sheet-title">More</div>
       <div class="sheet-list">
-        <button type="button" class="sheet-item" data-sheet-action="guide"><i data-lucide="book-open"></i><span>Field Guide</span><i data-lucide="chevron-right" class="chev"></i></button>
+        <button type="button" class="sheet-item" data-sheet-action="signin" id="sheetSignInBtn"><i data-lucide="log-in"></i><span>Sign In</span><i data-lucide="chevron-right" class="chev"></i></button>
+        <button type="button" class="sheet-item" data-sheet-action="signup" id="sheetCreateAccountBtn"><i data-lucide="user-plus"></i><span>Create Account</span><i data-lucide="chevron-right" class="chev"></i></button>
+        <button type="button" class="sheet-item hidden" data-sheet-action="profile" id="sheetProfileBtn"><i data-lucide="user-circle"></i><span>Your Profile</span><i data-lucide="chevron-right" class="chev"></i></button>
         <button type="button" class="sheet-item" data-sheet-action="mobile"><i data-lucide="smartphone"></i><span>Get Phone App</span><i data-lucide="chevron-right" class="chev"></i></button>
         <button type="button" class="sheet-item" data-sheet-action="reviews"><i data-lucide="star"></i><span>Reviews &amp; Rate App</span><i data-lucide="chevron-right" class="chev"></i></button>
         <button type="button" class="sheet-item" data-sheet-action="help"><i data-lucide="info"></i><span>How To Use &amp; Mission</span><i data-lucide="chevron-right" class="chev"></i></button>
-        <button type="button" class="sheet-item" data-sheet-action="login"><i data-lucide="user-circle"></i><span>Account &amp; Nickname</span><i data-lucide="chevron-right" class="chev"></i></button>
         <button type="button" class="sheet-item" data-sheet-action="settings"><i data-lucide="settings"></i><span>Settings (Light / Dark)</span><i data-lucide="chevron-right" class="chev"></i></button>
       </div>
       <button type="button" class="btn btn-secondary btn-block" id="closeMoreSheetBtn" style="margin-top:0.75rem;">Cancel</button>

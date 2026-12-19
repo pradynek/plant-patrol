@@ -417,6 +417,24 @@ code {
   font-variant-numeric: tabular-nums;
 }
 
+.auth-btn-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.btn-auth {
+  height: 36px;
+  padding: 0 12px;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+.settings-auth-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
 .profile-chip {
   display: inline-flex;
   align-items: center;
@@ -939,17 +957,6 @@ code {
 
 .plant-card-actions { display: flex; gap: 8px; margin-top: 4px; }
 .plant-card-actions .btn { flex: 1; }
-
-.guide-tip-box {
-  padding: 10px 12px;
-  border-radius: var(--r-sm);
-  font-size: 0.8rem;
-  line-height: 1.45;
-  margin-top: auto;
-}
-.guide-tip-box.invasive { background: var(--danger-soft); color: var(--danger-text); }
-.guide-tip-box.toxic { background: var(--warn-soft); color: var(--warn-text); }
-.guide-tip-box.safe { background: var(--safe-soft); color: var(--safe-text); }
 
 /* Badges & Chips */
 .badge-chip, .pill-chip {
@@ -1958,6 +1965,146 @@ select.form-control { cursor: pointer; }
 }
 .candidate-chip:hover { color: var(--text); border-color: var(--accent); }
 
+/* Live Internet Plant Search & Botanical AI Result Details */
+.live-search-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 0 4px;
+}
+.plant-search-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.plant-search-row .search-field.full { flex: 1; min-width: 0; }
+.plant-suggest-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 290px;
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: var(--r-md);
+  background: var(--surface-grouped);
+  border: 1px solid var(--border);
+}
+.plant-suggest-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  background: var(--surface-solid);
+  border: 1px solid transparent;
+  text-align: left;
+  width: 100%;
+  transition: border-color 0.15s ease, transform 0.15s var(--ease-spring);
+}
+.plant-suggest-item:hover { border-color: var(--accent); }
+.plant-suggest-item:active { transform: scale(0.99); }
+.plant-suggest-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: var(--seg-track);
+  flex-shrink: 0;
+}
+.plant-suggest-meta { min-width: 0; flex: 1; }
+.plant-suggest-common { font-size: 0.86rem; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plant-suggest-sci { font-size: 0.76rem; font-style: italic; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plant-suggest-rank { font-size: 0.68rem; color: var(--text-tertiary); font-weight: 600; flex-shrink: 0; }
+.quick-species-wrap { padding-top: 4px; }
+.quick-species-label { display: block; font-size: 0.74rem; font-weight: 600; color: var(--text-tertiary); margin-bottom: 4px; }
+
+.result-media-col { width: 210px; flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; }
+.result-media-col .result-img { width: 100%; height: 210px; }
+.result-gallery {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+.result-gallery-thumb {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  overflow: hidden;
+  padding: 0;
+  border: 2px solid transparent;
+  background: var(--seg-track);
+}
+.result-gallery-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.result-gallery-thumb.active { border-color: var(--accent); }
+.result-photo-credit { font-size: 0.67rem; color: var(--text-tertiary); line-height: 1.3; }
+
+.taxonomy-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+.tax-cell {
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+  min-width: 0;
+}
+.tax-label { font-size: 0.64rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-tertiary); }
+.tax-value { font-size: 0.78rem; font-weight: 600; color: var(--text); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tax-value.italic { font-style: italic; }
+
+.result-box.warn { background: var(--warn-soft); border-color: rgba(255, 159, 10, 0.28); }
+.result-box.warn .result-list { color: var(--text); }
+.care-specs-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.care-spec-item {
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+.care-spec-item strong { display: block; font-size: 0.7rem; color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 2px; }
+
+.result-sources-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.source-pill-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--blue-text);
+  background: var(--blue-soft);
+  border: 1px solid rgba(10, 132, 255, 0.22);
+  text-decoration: none;
+}
+.source-pill-link:hover { filter: brightness(1.08); }
+.unmatched-banner {
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  background: var(--warn-soft);
+  border: 1px solid rgba(255, 159, 10, 0.28);
+  color: var(--warn-text);
+  font-size: 0.82rem;
+  line-height: 1.48;
+  margin-bottom: 12px;
+}
+
 /* ---------- Login / Nickname Modal ---------- */
 .login-preview-card, .profile-hero-card {
   display: flex;
@@ -2217,7 +2364,13 @@ select.form-control { cursor: pointer; }
   .form-row { grid-template-columns: 1fr; }
   .install-steps-grid { grid-template-columns: 1fr; }
   .result-top { flex-direction: column; }
+  .result-media-col { width: 100%; }
+  .result-media-col .result-img { width: 100%; height: 220px; }
   .result-img { width: 100%; height: 200px; }
+  .taxonomy-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .care-specs-grid { grid-template-columns: 1fr; }
+  .btn-auth svg { display: none; }
+  .btn-auth { padding: 0 10px; font-size: 0.75rem; height: 34px; }
   .mission-banner { flex-direction: column; text-align: center; }
   .mission-banner .roster-btns { justify-content: center; }
   .settings-row.stack-mobile { flex-direction: column; align-items: flex-start; }
@@ -2288,6 +2441,19 @@ select.form-control { cursor: pointer; }
     border-radius: 50%;
     background: var(--danger);
   }
+}
+
+/* Compact Mobile Header so Sign In + Create Account both stay visible */
+@media (max-width: 640px) {
+  .header-inner { padding: 8px 10px; gap: 6px; }
+  .brand-slogan { display: none; }
+  .brand-title { font-size: 0.9rem; }
+  #openScannerBtn, #openOutboxQuickBtn { display: none; }
+  .header-actions { gap: 5px; }
+  .auth-btn-group { gap: 4px; }
+  .btn-auth { padding: 0 9px; font-size: 0.72rem; height: 32px; }
+  .icon-btn { width: 32px; height: 32px; }
+  .plant-search-row { flex-direction: column; align-items: stretch; }
 }
 
 /* Reduced Motion Respect */
