@@ -1,0 +1,19 @@
+{
+  "name": "plant-patrol-mobile",
+  "version": "5.0.0",
+  "private": true,
+  "description": "Standalone native iOS and Android app for Plant Patrol powered by Capacitor",
+  "scripts": {
+    "sync": "npx cap sync",
+    "open:ios": "npx cap open ios",
+    "open:android": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor/core": "^6.2.0",
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/ios": "^6.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.0"
+  }
+}

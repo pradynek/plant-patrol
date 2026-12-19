@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="100%" height="100%">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="50%" r="70%">
+      <stop offset="0%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </radialGradient>
+    <radialGradient id="roseRed" cx="40%" cy="35%" r="60%">
+      <stop offset="0%" stop-color="#fb7185"/>
+      <stop offset="40%" stop-color="#e11d48"/>
+      <stop offset="85%" stop-color="#9f1239"/>
+      <stop offset="100%" stop-color="#4c0519"/>
+    </radialGradient>
+    <linearGradient id="leafGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4ade80"/>
+      <stop offset="100%" stop-color="#15803d"/>
+    </linearGradient>
+    <linearGradient id="stemGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#22c55e"/>
+      <stop offset="100%" stop-color="#14532d"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="600" fill="url(#bg)"/>
+  <!-- Stem -->
+  <path d="M 300 320 Q 310 440 280 560" stroke="url(#stemGrad)" stroke-width="14" fill="none" stroke-linecap="round"/>
+  <!-- Thorns & Branch -->
+  <path d="M 296 400 Q 280 395 270 405" stroke="#15803d" stroke-width="6" fill="none" stroke-linecap="round"/>
+  <path d="M 305 470 Q 325 465 330 480" stroke="#15803d" stroke-width="6" fill="none" stroke-linecap="round"/>
+  <!-- Leaves -->
+  <path d="M 295 430 C 230 400 170 450 160 480 C 210 500 280 470 295 435 Z" fill="url(#leafGrad)"/>
+  <path d="M 295 430 Q 210 460 165 480" stroke="#14532d" stroke-width="3" fill="none"/>
+  <path d="M 305 450 C 370 420 430 470 440 500 C 390 520 320 490 305 455 Z" fill="url(#leafGrad)"/>
+  <path d="M 305 450 Q 390 480 435 500" stroke="#14532d" stroke-width="3" fill="none"/>
+  <!-- Rose Blossom Outer Petals -->
+  <circle cx="300" cy="240" r="130" fill="url(#roseRed)"/>
+  <path d="M 200 220 C 180 140 280 120 300 150 C 340 120 420 150 400 230 C 430 300 350 350 300 340 C 240 360 180 300 200 220 Z" fill="#be123c"/>
+  <path d="M 220 230 C 210 170 290 150 300 180 C 330 150 390 170 380 240 C 390 290 330 320 300 310 C 250 320 210 280 220 230 Z" fill="#e11d48"/>
+  <path d="M 250 230 C 240 190 300 170 310 200 C 330 180 360 200 350 240 C 350 270 310 280 290 270 C 260 270 240 250 250 230 Z" fill="#f43f5e"/>
+  <!-- Rose Core Spiral -->
+  <path d="M 285 235 C 280 215 315 210 320 225 C 325 240 295 250 285 235 Z" fill="#fda4af"/>
+</svg>

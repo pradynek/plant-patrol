@@ -1,0 +1,1210 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Plant Patrol — Spot it, stop it</title>
+  <meta name="description" content="AI-powered invasive plant detector, live geospatial map, and verified community & park ranger alert service.">
+
+  <!-- PWA & Apple iOS Web App Meta -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#090c0a" id="metaThemeColor">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Plant Patrol">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="assets/icon-192.png">
+
+  <!-- Anti-flicker Theme Bootstrap -->
+  <script>
+    (function () {
+      try {
+        var pref = localStorage.getItem('plant_patrol_theme') || 'system';
+        var resolved = pref === 'system'
+          ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+          : pref;
+        document.documentElement.setAttribute('data-theme', resolved);
+        document.documentElement.setAttribute('data-theme-pref', pref);
+        var meta = document.getElementById('metaThemeColor');
+        if (meta) meta.setAttribute('content', resolved === 'light' ? '#f5f5f7' : '#090c0a');
+      } catch (e) {}
+    })();
+  </script>
+
+  <!-- Fonts: Inter (crisp SF Pro companion) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Leaflet CSS & JS (bundled locally for offline standalone app) -->
+  <link rel="stylesheet" href="assets/vendor/leaflet.css">
+  <script src="assets/vendor/leaflet.js"></script>
+
+  <!-- Lucide Icons (bundled locally for offline standalone app) -->
+  <script src="assets/vendor/lucide.min.js"></script>
+
+  <link rel="stylesheet" href="index.css">
+</head>
+<body>
+  <!-- Dynamic Top-Center Apple-style Toast Container -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <div id="app" class="app-shell">
+    <!-- Frosted Top Navigation Header -->
+    <header class="app-header">
+      <div class="header-inner">
+        <!-- Brand -->
+        <button type="button" class="brand-area" id="brandHomeBtn" aria-label="Plant Patrol Home">
+          <img src="assets/icon-192.png" alt="Plant Patrol" class="brand-icon-img">
+          <div class="brand-text">
+            <span class="brand-title">Plant Patrol</span>
+            <span class="brand-slogan">Spot it, stop it</span>
+          </div>
+        </button>
+
+        <!-- Primary Segmented Nav (Desktop / Tablet) -->
+        <nav class="nav-segmented" id="mainNav" aria-label="Main navigation">
+          <div class="nav-pill-indicator" id="mainNavIndicator" aria-hidden="true"></div>
+          <button type="button" class="nav-tab active" data-tab="map">
+            <i data-lucide="map"></i>
+            <span>Map</span>
+          </button>
+          <button type="button" class="nav-tab" data-tab="sightings">
+            <i data-lucide="compass"></i>
+            <span>Feed</span>
+          </button>
+          <button type="button" class="nav-tab" data-tab="guide">
+            <i data-lucide="book-open"></i>
+            <span>Guide</span>
+          </button>
+          <button type="button" class="nav-tab" data-tab="alerts">
+            <i data-lucide="bell-ring"></i>
+            <span>Alerts</span>
+            <span class="nav-dot hidden" id="navAlertsBadge">0</span>
+          </button>
+          <button type="button" class="nav-tab" data-tab="mobile">
+            <i data-lucide="smartphone"></i>
+            <span>App</span>
+          </button>
+          <button type="button" class="nav-tab" data-tab="reviews">
+            <i data-lucide="star"></i>
+            <span>Reviews</span>
+          </button>
+          <button type="button" class="nav-tab" data-tab="help">
+            <i data-lucide="info"></i>
+            <span>Help</span>
+          </button>
+        </nav>
+
+        <!-- Right Controls -->
+        <div class="header-actions">
+          <button type="button" class="btn btn-primary btn-scan" id="openScannerBtn">
+            <i data-lucide="scan-line"></i>
+            <span>Scan Plant</span>
+          </button>
+
+          <button type="button" class="icon-btn" id="openOutboxQuickBtn" aria-label="View Alert Outbox" title="Alert Outbox">
+            <i data-lucide="bell"></i>
+            <span class="badge-counter hidden" id="headerOutboxBadge">0</span>
+          </button>
+
+          <button type="button" class="profile-chip" id="openLoginBtn" aria-label="Account and Nickname">
+            <span class="profile-avatar" id="headerAvatar">
+              <i data-lucide="user"></i>
+            </span>
+            <span class="profile-label" id="headerNickname">Sign In</span>
+          </button>
+
+          <button type="button" class="icon-btn" id="openSettingsBtn" aria-label="Open Settings" title="Settings">
+            <i data-lucide="settings"></i>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content Views -->
+    <main class="main-content">
+
+      <!-- 1. MAP VIEW -->
+      <section id="view-map" class="view-panel active">
+        <div class="map-hero-strip">
+          <div class="hero-copy">
+            <h1>Live Plant Map</h1>
+            <p>Track invasive outbreaks, toxic hazards, and protected native habitats in real time.</p>
+          </div>
+          <div class="kpi-strip">
+            <div class="kpi-pill">
+              <span class="kpi-dot dot-neutral"></span>
+              <span class="kpi-val" id="statTotalSpotted">5</span>
+              <span class="kpi-lbl">Spotted</span>
+            </div>
+            <div class="kpi-pill">
+              <span class="kpi-dot dot-danger"></span>
+              <span class="kpi-val" id="statInvasive">4</span>
+              <span class="kpi-lbl">Threats</span>
+            </div>
+            <div class="kpi-pill">
+              <span class="kpi-dot dot-safe"></span>
+              <span class="kpi-val" id="statCleared">2</span>
+              <span class="kpi-lbl">Cleared</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="map-toolbar glass-surface">
+          <div class="segmented-mini" id="mapFilterGroup" role="group" aria-label="Danger level filter">
+            <button type="button" class="seg-btn active" data-filter="all">All</button>
+            <button type="button" class="seg-btn" data-filter="invasive"><span class="mini-dot dot-danger"></span>Invasive</button>
+            <button type="button" class="seg-btn" data-filter="toxic"><span class="mini-dot dot-warn"></span>Toxic</button>
+            <button type="button" class="seg-btn" data-filter="safe"><span class="mini-dot dot-safe"></span>Safe</button>
+          </div>
+
+          <div class="segmented-mini" id="mapLayerGroup" role="group" aria-label="Map layer">
+            <button type="button" class="seg-btn active" data-layer="auto">Standard</button>
+            <button type="button" class="seg-btn" data-layer="gmaps">Roads</button>
+            <button type="button" class="seg-btn" data-layer="satellite">Satellite</button>
+          </div>
+
+          <div class="map-search-wrap">
+            <div class="search-field">
+              <i data-lucide="search"></i>
+              <input type="text" id="mapAddressSearchInput" placeholder="Search city, park, or address..." autocomplete="off">
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="mapAddressSearchBtn">Go</button>
+            <button type="button" class="icon-btn-sm" id="locateMeBtn" title="Use my location" aria-label="Locate me">
+              <i data-lucide="locate-fixed"></i>
+            </button>
+            <button type="button" class="btn btn-primary btn-sm" id="mapAddSightingBtn">
+              <i data-lucide="plus"></i>
+              <span>Tag</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="map-stage glass-surface">
+          <div id="leafletMap"></div>
+          <div class="map-floating-legend">
+            <span><i class="mini-dot dot-danger"></i> Invasive</span>
+            <span><i class="mini-dot dot-warn"></i> Toxic</span>
+            <span><i class="mini-dot dot-safe"></i> Native / Safe</span>
+            <span class="legend-hint">Tap map to pin</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. SIGHTINGS FEED VIEW -->
+      <section id="view-sightings" class="view-panel">
+        <div class="section-header">
+          <div>
+            <h1>Community Feed</h1>
+            <p>Verified plant reports from townspeople, rangers, and field spotters.</p>
+          </div>
+          <div class="feed-controls">
+            <div class="search-field">
+              <i data-lucide="search"></i>
+              <input type="text" id="feedSearchInput" placeholder="Search species or location...">
+            </div>
+            <div class="segmented-mini" id="feedFilterGroup">
+              <button type="button" class="seg-btn active" data-feed-filter="all">All</button>
+              <button type="button" class="seg-btn" data-feed-filter="active">Active</button>
+              <button type="button" class="seg-btn" data-feed-filter="controlled">Cleared</button>
+              <button type="button" class="seg-btn" data-feed-filter="safe">Safe</button>
+            </div>
+          </div>
+        </div>
+        <div class="card-grid" id="sightingsGrid"></div>
+      </section>
+
+      <!-- 3. FIELD GUIDE VIEW -->
+      <section id="view-guide" class="view-panel">
+        <div class="section-header centered">
+          <h1>Botanical Field Guide</h1>
+          <p>Quickly tell high-risk invasive species apart from toxic hazards and protected native plants.</p>
+          <div class="segmented-mini center-seg" id="guideFilterGroup">
+            <button type="button" class="seg-btn active" data-guide-filter="all">All Species</button>
+            <button type="button" class="seg-btn" data-guide-filter="invasive">Invasive</button>
+            <button type="button" class="seg-btn" data-guide-filter="toxic">Toxic</button>
+            <button type="button" class="seg-btn" data-guide-filter="safe">Safe &amp; Native</button>
+          </div>
+        </div>
+        <div class="card-grid" id="guideGrid"></div>
+      </section>
+
+      <!-- 4. ALERTS, AI VERIFICATION, DIRECTORY & PASSCODE VAULT -->
+      <section id="view-alerts" class="view-panel">
+        <div class="section-header centered">
+          <span class="eyebrow-pill"><i data-lucide="shield-check"></i> AI-Verified Community Alert Service</span>
+          <h1>Alerts &amp; Patrol Roster</h1>
+          <p>Townspeople, Park Rangers, and City Council members sign up for instant Email &amp; SMS alerts with clearance access whenever a dangerous plant is detected.</p>
+
+          <div class="sub-segmented" id="alertsSubNav" role="tablist">
+            <div class="sub-pill-indicator" id="alertsSubIndicator" aria-hidden="true"></div>
+            <button type="button" class="sub-tab active" data-subtab="signup">
+              <i data-lucide="user-plus"></i><span>Sign Up</span>
+            </button>
+            <button type="button" class="sub-tab" data-subtab="directory">
+              <i data-lucide="users"></i><span>Directory</span>
+              <span class="inline-count" id="directoryCountPill">0</span>
+            </button>
+            <button type="button" class="sub-tab" data-subtab="outbox">
+              <i data-lucide="inbox"></i><span>Outbox</span>
+              <span class="inline-count danger hidden" id="outboxCountPill">0</span>
+            </button>
+            <button type="button" class="sub-tab" data-subtab="vault">
+              <i data-lucide="key-round"></i><span>Passcode Vault</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- SUB-TAB A: SIGN UP + AI VERIFICATION -->
+        <div class="sub-panel active" id="subtab-signup">
+          <div class="two-col-grid">
+            <!-- Form Card -->
+            <div class="surface-card">
+              <div class="card-title-row">
+                <div class="soft-icon emerald"><i data-lucide="bell-plus"></i></div>
+                <div>
+                  <h3>Join Danger Plant Alerts</h3>
+                  <p>Enter your email &amp; phone. Our AI verifies you are a genuine townsperson, ranger, or council official.</p>
+                </div>
+              </div>
+
+              <div id="signupAlertBanner" class="inline-alert hidden"></div>
+
+              <form id="alertSignupForm" class="clean-form" novalidate>
+                <div class="form-row">
+                  <div class="form-group">
+                    <label for="subNameInput">Full Name</label>
+                    <input type="text" id="subNameInput" class="form-control" placeholder="e.g. Jordan Rivera" required>
+                  </div>
+                  <div class="form-group">
+                    <label for="subRoleSelect">Your Role</label>
+                    <select id="subRoleSelect" class="form-control" required>
+                      <option value="Townsperson">Townsperson / Local Resident</option>
+                      <option value="Park Ranger">Park Ranger / Warden</option>
+                      <option value="City Councilmember">City Councilmember</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="form-row">
+                  <div class="form-group">
+                    <label for="subEmailInput">Email Address</label>
+                    <input type="email" id="subEmailInput" class="form-control" placeholder="you@example.com or name@parks.ca.gov" required>
+                  </div>
+                  <div class="form-group">
+                    <label for="subPhoneInput">Mobile Phone Number</label>
+                    <input type="tel" id="subPhoneInput" class="form-control" placeholder="(415) 555-0194" required>
+                  </div>
+                </div>
+
+                <div class="form-row">
+                  <div class="form-group">
+                    <label for="subTownInput">Town / City &amp; Neighborhood</label>
+                    <input type="text" id="subTownInput" class="form-control" placeholder="e.g. San Francisco — Inner Sunset (94122)" required>
+                  </div>
+                  <div class="form-group" id="subBadgeGroup">
+                    <label for="subBadgeInput">Badge / Agency ID <span class="label-opt">(Rangers &amp; Council)</span></label>
+                    <input type="text" id="subBadgeInput" class="form-control" placeholder="e.g. RGR-4821 or CC-204">
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label for="subProofInput" id="subProofLabel">Local Townsperson Verification Note</label>
+                  <textarea id="subProofInput" class="form-control" rows="2" placeholder="Name a nearby park, trail, street intersection, or community landmark where you live or walk..." required></textarea>
+                  <span class="field-hint" id="subProofHint">Gemini AI checks whether your details, email, phone, and local knowledge match a genuine townsperson (and flags spam or fake agency claims).</span>
+                </div>
+
+                <div class="form-row compact-row">
+                  <div class="form-group">
+                    <label>Alert Channels</label>
+                    <div class="toggle-chip-row">
+                      <label class="chip-check"><input type="checkbox" id="subChannelEmail" checked><span><i data-lucide="mail"></i> Email</span></label>
+                      <label class="chip-check"><input type="checkbox" id="subChannelSms" checked><span><i data-lucide="message-square"></i> Phone / SMS</span></label>
+                    </div>
+                  </div>
+                  <div class="form-group">
+                    <label for="subScopeSelect">Alert Sensitivity</label>
+                    <select id="subScopeSelect" class="form-control">
+                      <option value="all_danger">All Dangerous Plants (Invasive &amp; Toxic)</option>
+                      <option value="critical">Critical High-Threat Only (85%+)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <label class="attest-row">
+                  <input type="checkbox" id="subAttestCheck" required>
+                  <span>I confirm this information is accurate and opt in to receive dangerous plant alerts and clearance passcodes by email and phone.</span>
+                </label>
+
+                <button type="submit" class="btn btn-primary btn-block" id="subVerifySubmitBtn">
+                  <i data-lucide="sparkles"></i>
+                  <span>Verify with AI &amp; Join Alert List</span>
+                </button>
+              </form>
+            </div>
+
+            <!-- Live AI Verification Panel -->
+            <div class="surface-card verify-status-card">
+              <div class="card-title-row">
+                <div class="soft-icon blue"><i data-lucide="cpu"></i></div>
+                <div>
+                  <h3>AI Identity Verification</h3>
+                  <p>Powered by Gemini 2.5 Flash Vision &amp; Text Reasoning.</p>
+                </div>
+              </div>
+
+              <!-- Idle State -->
+              <div id="verifyIdleView" class="verify-state-box">
+                <div class="orbit-shield">
+                  <i data-lucide="shield-check"></i>
+                </div>
+                <h4>Ready to Verify</h4>
+                <p>Submit the form to run an automatic AI check distinguishing genuine townspeople, verified park rangers, and city officials from bots or spoofed accounts.</p>
+                <div class="check-preview-list">
+                  <div class="check-preview-item"><i data-lucide="check-circle-2"></i><span>Email &amp; phone format integrity</span></div>
+                  <div class="check-preview-item"><i data-lucide="check-circle-2"></i><span>Local residency &amp; landmark AI check</span></div>
+                  <div class="check-preview-item"><i data-lucide="check-circle-2"></i><span>Official <code>.gov</code> / municipal domain check for Rangers &amp; Council</span></div>
+                  <div class="check-preview-item"><i data-lucide="check-circle-2"></i><span>Automatic alert enrollment &amp; passcode dispatch</span></div>
+                </div>
+              </div>
+
+              <!-- Scanning State -->
+              <div id="verifyLoadingView" class="verify-state-box hidden">
+                <div class="apple-spinner"></div>
+                <h4>Verifying Applicant...</h4>
+                <div class="stepper-list" id="verifyStepper">
+                  <div class="step-row" data-step="1"><span class="step-dot"></span><span>Checking email &amp; phone format</span></div>
+                  <div class="step-row" data-step="2"><span class="step-dot"></span><span>Analyzing town residency &amp; credentials with Gemini AI</span></div>
+                  <div class="step-row" data-step="3"><span class="step-dot"></span><span>Assigning alert tier &amp; updating roster</span></div>
+                </div>
+              </div>
+
+              <!-- Verdict Result State -->
+              <div id="verifyResultView" class="verify-result-box hidden"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB-TAB B: EMAIL / PHONE DIRECTORY -->
+        <div class="sub-panel" id="subtab-directory">
+          <div class="surface-card">
+            <div class="roster-top">
+              <div>
+                <h3>Townspeople, Rangers &amp; Council Roster</h3>
+                <p>Every verified email and phone number automatically notified when a dangerous plant is found.</p>
+              </div>
+              <div class="roster-btns">
+                <button type="button" class="btn btn-primary btn-sm" id="manualBroadcastBtn">
+                  <i data-lucide="send"></i><span>Broadcast Alert</span>
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="exportRosterCsvBtn">
+                  <i data-lucide="download"></i><span>Export CSV</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="roster-toolbar">
+              <div class="search-field flex-1">
+                <i data-lucide="search"></i>
+                <input type="text" id="rosterSearchInput" placeholder="Search name, email, phone, town, or badge...">
+              </div>
+              <div class="segmented-mini" id="rosterRoleFilter">
+                <button type="button" class="seg-btn active" data-role="all">All</button>
+                <button type="button" class="seg-btn" data-role="Townsperson">Townspeople</button>
+                <button type="button" class="seg-btn" data-role="Park Ranger">Rangers</button>
+                <button type="button" class="seg-btn" data-role="City Councilmember">Council</button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="clean-table">
+                <thead>
+                  <tr>
+                    <th>Subscriber</th>
+                    <th>Email &amp; Phone</th>
+                    <th>Town / Agency</th>
+                    <th>Channels</th>
+                    <th>AI Check</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="rosterTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB-TAB C: ALERT DISPATCH OUTBOX -->
+        <div class="sub-panel" id="subtab-outbox">
+          <div class="surface-card">
+            <div class="roster-top">
+              <div>
+                <h3>Danger Alert Outbox</h3>
+                <p>Automatic dispatch history triggered every time an invasive or toxic plant is scanned or tagged.</p>
+              </div>
+              <div class="roster-btns">
+                <button type="button" class="btn btn-primary btn-sm" id="sendTestAlertBtn">
+                  <i data-lucide="zap"></i><span>Send Test Alert</span>
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="clearOutboxBtn">
+                  <i data-lucide="trash-2"></i><span>Clear Log</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="outbox-kpis">
+              <div class="mini-kpi"><span class="mini-kpi-val" id="outboxTotalAlerts">0</span><span class="mini-kpi-lbl">Alerts Sent</span></div>
+              <div class="mini-kpi"><span class="mini-kpi-val" id="outboxEmailsSent">0</span><span class="mini-kpi-lbl">Emails Dispatched</span></div>
+              <div class="mini-kpi"><span class="mini-kpi-val" id="outboxSmsSent">0</span><span class="mini-kpi-lbl">SMS Dispatched</span></div>
+              <div class="mini-kpi"><span class="mini-kpi-val" id="outboxWebhookStatus">Local Outbox</span><span class="mini-kpi-lbl">Gateway Mode</span></div>
+            </div>
+
+            <div class="outbox-note">
+              <i data-lucide="info"></i>
+              <span>Each alert includes the dangerous plant details, location, safety protocol, and authorized clearance passcode. Add a Webhook URL in <strong>Settings</strong> to forward dispatches to real SMTP/Twilio/EmailJS endpoints, or tap <strong>Email / SMS</strong> on any alert below to launch your device's native apps immediately.</span>
+            </div>
+
+            <div id="outboxList" class="outbox-list"></div>
+          </div>
+        </div>
+
+        <!-- SUB-TAB D: PASSCODE VAULT -->
+        <div class="sub-panel" id="subtab-vault">
+          <div class="surface-card vault-shell">
+            <div class="card-title-row">
+              <div class="soft-icon amber"><i data-lucide="key-round"></i></div>
+              <div>
+                <h3>Authorized Clearance Vault</h3>
+                <p id="vaultSubtitle">Verify your identity on the Sign Up tab to unlock your role's authorized clearance codes.</p>
+              </div>
+            </div>
+
+            <div id="vaultLockedView" class="verify-state-box">
+              <div class="orbit-shield amber">
+                <i data-lucide="lock"></i>
+              </div>
+              <h4>Vault Locked</h4>
+              <p>Clearance passcodes are hidden from unverified visitors to prevent accidental or unauthorized clearing of active hazard zones. Verify as a Townsperson, Park Ranger, or City Councilmember to unlock access.</p>
+              <button type="button" class="btn btn-primary btn-sm" id="vaultGoVerifyBtn">
+                <i data-lucide="shield-check"></i><span>Go to AI Verification</span>
+              </button>
+            </div>
+
+            <div id="vaultUnlockedView" class="hidden">
+              <div class="verified-ribbon" id="vaultVerifiedRibbon"></div>
+              <div class="passcode-grid" id="vaultCodesGrid"></div>
+              <div class="slip-card" id="credentialSlip"></div>
+              <div class="roster-btns" style="margin-top:1rem;">
+                <button type="button" class="btn btn-primary btn-sm" id="copyAllCodesBtn">
+                  <i data-lucide="copy"></i><span>Copy Clearance Memo</span>
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="printSlipBtn">
+                  <i data-lucide="printer"></i><span>Print Credential Slip</span>
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="lockVaultBtn">
+                  <i data-lucide="lock"></i><span>Lock Vault</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. MOBILE APP VIEW -->
+      <section id="view-mobile" class="view-panel">
+        <div class="mobile-showcase">
+          <div class="mobile-info-col">
+            <span class="eyebrow-pill"><i data-lucide="smartphone"></i> iOS &amp; Android Ready</span>
+            <h1>Plant Patrol<br>in your pocket.</h1>
+            <p class="mobile-lead">
+              Install Plant Patrol directly onto your iPhone or Android home screen—no app store wait required. Works offline, launches full-screen, opens your live rear camera, and delivers instant danger alerts.
+            </p>
+
+            <div class="install-status-row" id="pwaStatusRow">
+              <span class="status-pill"><i data-lucide="check-circle-2"></i> Offline Ready (Service Worker)</span>
+              <span class="status-pill"><i data-lucide="shield-check"></i> Home Screen App Icon</span>
+            </div>
+
+            <div class="install-actions">
+              <a href="PlantPatrol.apk" download class="btn btn-primary">
+                <i data-lucide="smartphone"></i><span>Download Android APK</span>
+              </a>
+              <button type="button" class="btn btn-secondary" id="downloadIpaBtn">
+                <i data-lucide="tablet-smartphone"></i><span>iOS IPA</span>
+              </button>
+              <button type="button" class="btn btn-secondary" id="installPwaBtn">
+                <i data-lucide="download"></i><span>Install PWA</span>
+              </button>
+              <button type="button" class="btn btn-secondary" id="shareAppBtn">
+                <i data-lucide="share"></i><span>Share Link</span>
+              </button>
+              <a href="plant-patrol.zip" download class="btn btn-secondary">
+                <i data-lucide="archive"></i><span>Project Zip</span>
+              </a>
+            </div>
+          </div>
+
+          <!-- Interactive iPhone 16 Pro Mockup -->
+          <div class="iphone-col">
+            <div class="iphone-frame" aria-label="Plant Patrol mobile app preview">
+              <div class="iphone-island"></div>
+              <div class="iphone-screen">
+                <div class="mock-statusbar">
+                  <span>9:41</span>
+                  <div class="mock-status-icons">
+                    <i data-lucide="signal"></i>
+                    <i data-lucide="wifi"></i>
+                    <i data-lucide="battery-full"></i>
+                  </div>
+                </div>
+                <div class="mock-app-header">
+                  <img src="assets/icon-192.png" alt="" class="mock-app-icon">
+                  <div>
+                    <div class="mock-title">Plant Patrol</div>
+                    <div class="mock-sub">Golden Gate Park • Live</div>
+                  </div>
+                  <button type="button" class="mock-scan-pill" onclick="window.plantApp.openScannerModal()">Scan</button>
+                </div>
+
+                <div class="mock-alert-banner">
+                  <span class="mock-alert-dot"></span>
+                  <div>
+                    <strong>Alert Dispatched</strong>
+                    <span>Kudzu Vine • 7 notified</span>
+                  </div>
+                </div>
+
+                <div class="mock-card">
+                  <img src="assets/kudzu.webp" alt="Kudzu Vine" decoding="async">
+                  <div class="mock-card-body">
+                    <span class="badge-chip danger">Invasive • 95%</span>
+                    <div class="mock-card-title">Kudzu Vine</div>
+                    <div class="mock-card-meta">Trailhead North • 2h ago</div>
+                  </div>
+                </div>
+
+                <div class="mock-mini-row">
+                  <button type="button" class="mock-mini-btn" onclick="window.plantApp.switchTab('alerts'); window.plantApp.switchAlertsSubTab('signup');">
+                    <i data-lucide="bell-ring"></i><span>Alerts</span>
+                  </button>
+                  <button type="button" class="mock-mini-btn" onclick="window.plantApp.openScannerModal();">
+                    <i data-lucide="camera"></i><span>Camera</span>
+                  </button>
+                  <button type="button" class="mock-mini-btn" onclick="window.plantApp.openSettingsModal();">
+                    <i data-lucide="moon"></i><span>Theme</span>
+                  </button>
+                </div>
+
+                <div class="mock-tabbar">
+                  <span class="active"><i data-lucide="map"></i>Map</span>
+                  <span><i data-lucide="compass"></i>Feed</span>
+                  <span class="mock-fab"><i data-lucide="scan-line"></i></span>
+                  <span><i data-lucide="bell"></i>Alerts</span>
+                  <span><i data-lucide="settings"></i>More</span>
+                </div>
+              </div>
+              <div class="iphone-homebar"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. REVIEWS VIEW -->
+      <section id="view-reviews" class="view-panel">
+        <div class="section-header centered">
+          <span class="eyebrow-pill"><i data-lucide="star"></i> Community &amp; App Ratings</span>
+          <h1>Reviews</h1>
+          <p>Share your experience with Plant Patrol right here, or jump straight to the App Store / Google Play on mobile.</p>
+        </div>
+
+        <!-- Mobile Store Redirect Banner (promoted at top on mobile & standalone app) -->
+        <div class="surface-card store-review-banner" id="storeReviewBanner">
+          <div class="store-banner-copy">
+            <div class="soft-icon amber"><i data-lucide="smartphone"></i></div>
+            <div>
+              <h3>Using the Mobile App?</h3>
+              <p>Optional redirect: leave your rating directly on the Apple App Store or Google Play Store.</p>
+            </div>
+          </div>
+          <div class="store-btns">
+            <button type="button" class="btn btn-secondary btn-sm" id="rateAppStoreBtn">
+              <i data-lucide="external-link"></i><span>App Store Review</span>
+            </button>
+            <button type="button" class="btn btn-primary btn-sm" id="ratePlayStoreBtn">
+              <i data-lucide="external-link"></i><span>Google Play Review</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Rating Overview + Write Review Form -->
+        <div class="two-col-grid" style="margin-bottom:20px;">
+          <div class="surface-card rating-overview-card">
+            <div class="rating-big-row">
+              <div class="rating-score-block">
+                <div class="rating-big-num" id="avgRatingNum">—</div>
+                <div class="star-row-static" id="avgRatingStars">☆☆☆☆☆</div>
+                <div class="rating-total-lbl" id="totalRatingsLbl">No reviews yet</div>
+              </div>
+              <div class="rating-bars" id="ratingBars"></div>
+            </div>
+            <div class="review-filters-bar">
+              <div class="segmented-mini" id="reviewFilterGroup">
+                <button type="button" class="seg-btn active" data-rfilter="all">All</button>
+                <button type="button" class="seg-btn" data-rfilter="5">5★</button>
+                <button type="button" class="seg-btn" data-rfilter="4">4★</button>
+                <button type="button" class="seg-btn" data-rfilter="low">≤3★</button>
+              </div>
+              <select id="reviewSortSelect" class="form-control review-sort-select" aria-label="Sort reviews">
+                <option value="newest">Newest</option>
+                <option value="highest">Highest Rated</option>
+                <option value="helpful">Most Helpful</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="surface-card">
+            <div class="card-title-row">
+              <div class="soft-icon emerald"><i data-lucide="pen-line"></i></div>
+              <div>
+                <h3>Write a Review</h3>
+                <p>Post feedback directly on the Plant Patrol website.</p>
+              </div>
+            </div>
+            <form id="reviewForm" class="clean-form">
+              <div class="form-group">
+                <label>Your Rating</label>
+                <div class="star-picker-wrap">
+                  <div class="star-picker" id="reviewStarPicker" role="radiogroup" aria-label="Star rating">
+                    <button type="button" class="star-btn active" data-star="1" aria-label="1 star">★</button>
+                    <button type="button" class="star-btn active" data-star="2" aria-label="2 stars">★</button>
+                    <button type="button" class="star-btn active" data-star="3" aria-label="3 stars">★</button>
+                    <button type="button" class="star-btn active" data-star="4" aria-label="4 stars">★</button>
+                    <button type="button" class="star-btn active" data-star="5" aria-label="5 stars">★</button>
+                  </div>
+                  <span class="star-label" id="reviewStarLabel">Outstanding</span>
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="reviewNameInput">Nickname</label>
+                  <input type="text" id="reviewNameInput" class="form-control" placeholder="e.g. TrailFox" maxlength="28" required>
+                </div>
+                <div class="form-group">
+                  <label for="reviewPlatformSelect">Platform</label>
+                  <select id="reviewPlatformSelect" class="form-control">
+                    <option value="Web">Web Browser</option>
+                    <option value="iOS">iPhone / iPad</option>
+                    <option value="Android">Android</option>
+                  </select>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="reviewTitleInput">Headline</label>
+                <input type="text" id="reviewTitleInput" class="form-control" placeholder="e.g. Caught knotweed fast on our trail!" maxlength="70" required>
+              </div>
+              <div class="form-group">
+                <label for="reviewBodyInput">Your Review</label>
+                <textarea id="reviewBodyInput" class="form-control" rows="3" placeholder="Tell others how Plant Patrol worked for you..." maxlength="600" required></textarea>
+              </div>
+              <button type="submit" class="btn btn-primary btn-block">
+                <i data-lucide="send"></i><span>Submit Review</span>
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <!-- Reviews List -->
+        <div class="card-grid" id="reviewsGrid"></div>
+      </section>
+
+      <!-- 7. HELP & MISSION VIEW -->
+      <section id="view-help" class="view-panel">
+        <div class="section-header centered">
+          <h1>How Plant Patrol Works</h1>
+          <p>Spot invasive species fast, protect native ecosystems, and keep your whole community alerted.</p>
+        </div>
+
+        <div class="steps-grid">
+          <div class="surface-card step-card">
+            <div class="step-badge">1</div>
+            <h3>Scan Any Plant</h3>
+            <p>Tap <strong>Scan Plant</strong> to upload a photo or take a live camera snapshot. Gemini 2.5 Flash Vision distinguishes safe garden plants from true invasive threats.</p>
+          </div>
+          <div class="surface-card step-card">
+            <div class="step-badge">2</div>
+            <h3>Review Action Plan</h3>
+            <p>Safe flowers, herbs, and houseplants get a green <strong>Keep It Growing</strong> care guide. Real invasive or toxic species get a clear danger meter and containment protocol.</p>
+          </div>
+          <div class="surface-card step-card">
+            <div class="step-badge">3</div>
+            <h3>Alert Townspeople &amp; Rangers</h3>
+            <p>Every time a dangerous plant is detected or tagged on the map, verified residents, park rangers, and council members receive an automatic alert packet and clearance code in their email/phone dispatch.</p>
+          </div>
+          <div class="surface-card step-card">
+            <div class="step-badge">4</div>
+            <h3>Mark Spots as Cleared</h3>
+            <p>Once an invasive patch has been safely removed, click <strong>Mark Cleared</strong> on any map pin or feed card and enter your authorized clearance code.</p>
+          </div>
+        </div>
+
+        <div class="surface-card mission-banner">
+          <img src="assets/icon-192.png" alt="Plant Patrol" class="mission-logo">
+          <div>
+            <h3>Our Mission — Spot it, stop it.</h3>
+            <p>Plant Patrol pairs instant Gemini Vision identification with live geospatial reporting, AI-verified resident &amp; ranger alerts, and an installable mobile app so local communities can protect native biodiversity together.</p>
+            <div class="roster-btns" style="margin-top:0.9rem;">
+              <button type="button" class="btn btn-primary btn-sm" onclick="window.plantApp.switchTab('alerts')">Join Alert List</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="window.plantApp.switchTab('mobile')">Get the Phone App</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Native iOS-style Mobile Bottom Tab Bar -->
+    <nav class="mobile-tabbar" id="mobileTabbar" aria-label="Mobile navigation">
+      <button type="button" class="mtab active" data-tab="map">
+        <i data-lucide="map"></i>
+        <span>Map</span>
+      </button>
+      <button type="button" class="mtab" data-tab="sightings">
+        <i data-lucide="compass"></i>
+        <span>Feed</span>
+      </button>
+      <button type="button" class="mtab mtab-scan" id="mobileScanBtn" aria-label="Scan Plant">
+        <span class="mtab-scan-circle"><i data-lucide="scan-line"></i></span>
+        <span>Scan</span>
+      </button>
+      <button type="button" class="mtab" data-tab="alerts">
+        <i data-lucide="bell-ring"></i>
+        <span>Alerts</span>
+        <span class="mtab-dot hidden" id="mobileAlertsDot"></span>
+      </button>
+      <button type="button" class="mtab" id="mobileMoreBtn">
+        <i data-lucide="grid"></i>
+        <span>More</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ========== MODALS & SHEETS ========== -->
+
+  <!-- SCANNER MODAL -->
+  <div class="modal-backdrop" id="scannerModal">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <div class="modal-title">
+          <i data-lucide="scan-line"></i>
+          <span>AI Plant Scanner</span>
+          <span class="pill-chip emerald-chip">Gemini 2.5 Vision</span>
+        </div>
+        <button type="button" class="modal-close" id="closeScannerBtn" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div class="modal-body">
+        <div class="segmented-mini full-width" id="scannerModeTabs">
+          <button type="button" class="seg-btn active" id="tabModeUpload"><i data-lucide="upload"></i> Upload</button>
+          <button type="button" class="seg-btn" id="tabModeCamera"><i data-lucide="camera"></i> Camera</button>
+        </div>
+
+        <div class="upload-dropzone" id="dropzone">
+          <input type="file" id="fileInput" accept="image/*" class="file-input-hidden">
+          <div class="dropzone-circle"><i data-lucide="image-plus"></i></div>
+          <h3>Drop a plant photo</h3>
+          <p>or tap to browse JPEG, PNG, WebP photos</p>
+          <button type="button" class="btn btn-secondary btn-sm">Choose Photo</button>
+        </div>
+
+        <div class="camera-container hidden" id="cameraContainer">
+          <video id="webcamVideo" autoplay playsinline muted></video>
+          <canvas id="cameraCanvas" class="hidden"></canvas>
+          <button type="button" class="btn btn-primary" id="capturePhotoBtn">
+            <i data-lucide="aperture"></i> Capture Photo
+          </button>
+        </div>
+
+        <div class="preview-area hidden" id="previewArea">
+          <img id="previewImage" src="" alt="Selected plant preview">
+          <div class="preview-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="resetImageBtn">
+              <i data-lucide="rotate-ccw"></i> Change
+            </button>
+            <button type="button" class="btn btn-primary" id="runAnalysisBtn">
+              <i data-lucide="sparkles"></i> Analyze with AI
+            </button>
+          </div>
+        </div>
+
+        <div class="ai-loading hidden" id="aiLoading">
+          <div class="apple-spinner"></div>
+          <h3 id="aiLoadingTitle">Analyzing with Gemini Vision...</h3>
+          <p id="aiLoadingDesc">Checking leaf anatomy, petals, and taxonomy to distinguish safe plants from invasive threats.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ANALYSIS RESULT MODAL -->
+  <div class="modal-backdrop" id="resultModal">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <div class="modal-title">
+          <i data-lucide="leaf"></i>
+          <span>Identification Result</span>
+        </div>
+        <button type="button" class="modal-close" id="closeResultBtn" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div class="modal-body" id="resultModalBody"></div>
+    </div>
+  </div>
+
+  <!-- NEW SIGHTING MODAL -->
+  <div class="modal-backdrop" id="newSightingModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <i data-lucide="map-pin"></i>
+          <span>Tag Sighting on Map</span>
+        </div>
+        <button type="button" class="modal-close" id="closeSightingModalBtn" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div class="modal-body">
+        <form id="sightingForm" class="clean-form">
+          <div class="form-group">
+            <label for="sightingSpeciesInput">Plant Species</label>
+            <input type="text" id="sightingSpeciesInput" required readonly class="form-control readonly">
+          </div>
+          <div class="form-group">
+            <label for="sightingDangerInput">Danger Classification</label>
+            <input type="text" id="sightingDangerInput" required readonly class="form-control readonly">
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="sightingLatInput">Latitude</label>
+              <input type="number" step="any" id="sightingLatInput" required class="form-control">
+            </div>
+            <div class="form-group">
+              <label for="sightingLngInput">Longitude</label>
+              <input type="number" step="any" id="sightingLngInput" required class="form-control">
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="sightingLocationText">Location Notes / Address</label>
+            <input type="text" id="sightingLocationText" placeholder="e.g. Golden Gate Park, north creek trail" class="form-control">
+          </div>
+          <div class="form-group">
+            <label for="sightingReporterInput">Your Nickname</label>
+            <input type="text" id="sightingReporterInput" placeholder="e.g. TrailFox" class="form-control">
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn btn-secondary" id="cancelSightingBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary">
+              <i data-lucide="check"></i> Publish Sighting
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- LOGIN / NICKNAME PROFILE MODAL -->
+  <div class="modal-backdrop" id="loginModal">
+    <div class="modal-card modal-md">
+      <div class="modal-header">
+        <div class="modal-title">
+          <i data-lucide="user-circle"></i>
+          <span id="loginModalTitle">Sign In &amp; Choose Nickname</span>
+        </div>
+        <button type="button" class="modal-close" id="closeLoginBtn" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div class="modal-body">
+        <!-- Logged-Out View -->
+        <div id="loginFormView">
+          <div class="login-preview-card">
+            <div class="preview-avatar" id="loginAvatarPreview">🌿</div>
+            <div>
+              <div class="preview-nick" id="loginNickPreview">Choose your nickname</div>
+              <div class="preview-role" id="loginRolePreview">Community Spotter</div>
+            </div>
+          </div>
+
+          <form id="loginForm" class="clean-form">
+            <div class="form-group">
+              <label for="loginNicknameInput">Nickname <span class="req">*</span></label>
+              <input type="text" id="loginNicknameInput" class="form-control" placeholder="e.g. PineWalker, EcoMia, OakRanger" minlength="2" maxlength="24" required>
+              <span class="field-hint">Shown on sightings you tag, verifications, and your profile pill.</span>
+            </div>
+
+            <div class="form-group">
+              <label>Pick Your Badge</label>
+              <div class="avatar-picker-row" id="avatarPicker"></div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="loginRoleSelect">Role</label>
+                <select id="loginRoleSelect" class="form-control">
+                  <option value="Community Spotter">Community Spotter</option>
+                  <option value="Townsperson">Townsperson</option>
+                  <option value="Park Ranger">Park Ranger</option>
+                  <option value="City Councilmember">City Councilmember</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="loginEmailInput">Email <span class="label-opt">(optional)</span></label>
+                <input type="email" id="loginEmailInput" class="form-control" placeholder="you@example.com">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="loginPhoneInput">Phone <span class="label-opt">(optional)</span></label>
+              <input type="tel" id="loginPhoneInput" class="form-control" placeholder="(415) 555-0142">
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block">
+              <i data-lucide="log-in"></i>
+              <span>Continue to Plant Patrol</span>
+            </button>
+          </form>
+
+          <div id="savedAccountsSection" class="saved-accounts hidden">
+            <div class="saved-label">Switch Saved Profile</div>
+            <div id="savedAccountsList" class="saved-list"></div>
+          </div>
+        </div>
+
+        <!-- Logged-In Profile View -->
+        <div id="profileActiveView" class="hidden">
+          <div class="profile-hero-card">
+            <div class="profile-hero-avatar" id="profileHeroAvatar">🌿</div>
+            <div>
+              <h3 id="profileHeroName">User</h3>
+              <span class="pill-chip emerald-chip" id="profileHeroRole">Community Spotter</span>
+            </div>
+          </div>
+
+          <div class="outbox-kpis two-up">
+            <div class="mini-kpi"><span class="mini-kpi-val" id="profileSightingCount">0</span><span class="mini-kpi-lbl">Sightings Tagged</span></div>
+            <div class="mini-kpi"><span class="mini-kpi-val" id="profileVerifyCount">0</span><span class="mini-kpi-lbl">Verifications</span></div>
+          </div>
+
+          <form id="profileUpdateForm" class="clean-form" style="margin-top:1rem;">
+            <div class="form-group">
+              <label for="editNicknameInput">Update Nickname</label>
+              <input type="text" id="editNicknameInput" class="form-control" minlength="2" maxlength="24" required>
+            </div>
+            <div class="form-group">
+              <label>Badge Style</label>
+              <div class="avatar-picker-row" id="editAvatarPicker"></div>
+            </div>
+            <div class="form-actions split">
+              <button type="button" class="btn btn-danger-soft btn-sm" id="signOutBtn">
+                <i data-lucide="log-out"></i> Sign Out
+              </button>
+              <button type="submit" class="btn btn-primary btn-sm">
+                <i data-lucide="check"></i> Save Nickname
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SETTINGS MODAL (iOS Grouped Inset Style) -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal-card modal-md">
+      <div class="modal-header">
+        <div class="modal-title">
+          <i data-lucide="settings"></i>
+          <span>Settings</span>
+        </div>
+        <button type="button" class="modal-close" id="closeSettingsBtn" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div class="modal-body settings-body">
+
+        <!-- Appearance -->
+        <div class="settings-group">
+          <div class="settings-group-label">Appearance</div>
+          <div class="settings-card">
+            <div class="settings-row stack-mobile">
+              <div class="settings-row-info">
+                <span class="settings-icon" style="background:rgba(10,132,255,0.16); color:#0a84ff;"><i data-lucide="sun-moon"></i></span>
+                <div>
+                  <div class="settings-title">Theme Mode</div>
+                  <div class="settings-desc">Switch between Light, Dark, or follow your device.</div>
+                </div>
+              </div>
+              <div class="segmented-mini" id="themeSegmented">
+                <button type="button" class="seg-btn" data-theme-option="light"><i data-lucide="sun"></i> Light</button>
+                <button type="button" class="seg-btn" data-theme-option="dark"><i data-lucide="moon"></i> Dark</button>
+                <button type="button" class="seg-btn" data-theme-option="system">Auto</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Account -->
+        <div class="settings-group">
+          <div class="settings-group-label">Account &amp; Nickname</div>
+          <div class="settings-card">
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <span class="profile-avatar sm" id="settingsAvatar"><i data-lucide="user"></i></span>
+                <div>
+                  <div class="settings-title" id="settingsAccountTitle">Not signed in</div>
+                  <div class="settings-desc" id="settingsAccountDesc">Pick a nickname for sightings &amp; alerts.</div>
+                </div>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" id="settingsOpenLoginBtn">Manage</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Alerts & Delivery -->
+        <div class="settings-group">
+          <div class="settings-group-label">Danger Alerts &amp; Delivery</div>
+          <div class="settings-card">
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <span class="settings-icon" style="background:rgba(255,59,48,0.15); color:#ff3b30;"><i data-lucide="siren"></i></span>
+                <div>
+                  <div class="settings-title">Auto-Send Danger Alerts</div>
+                  <div class="settings-desc">Notify roster with password whenever invasive/toxic plants are found.</div>
+                </div>
+              </div>
+              <label class="ios-switch">
+                <input type="checkbox" id="settingAutoAlert" checked>
+                <span class="ios-slider"></span>
+              </label>
+            </div>
+            <div class="settings-divider"></div>
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <span class="settings-icon" style="background:rgba(255,159,10,0.16); color:#ff9f0a;"><i data-lucide="bell"></i></span>
+                <div>
+                  <div class="settings-title">Browser Notifications</div>
+                  <div class="settings-desc" id="notifStatusDesc">Show native pop-up alerts on this device.</div>
+                </div>
+              </div>
+              <label class="ios-switch">
+                <input type="checkbox" id="settingBrowserNotif">
+                <span class="ios-slider"></span>
+              </label>
+            </div>
+            <div class="settings-divider"></div>
+            <div class="settings-row col">
+              <div class="settings-row-info">
+                <span class="settings-icon" style="background:rgba(48,209,88,0.16); color:#30d158;"><i data-lucide="webhook"></i></span>
+                <div>
+                  <div class="settings-title">Real Email / SMS Webhook URL <span class="label-opt">(Optional)</span></div>
+                  <div class="settings-desc">POST alert JSON (recipients, plant, password) to Zapier, Make, Resend, or a Netlify Function.</div>
+                </div>
+              </div>
+              <div class="settings-inline-input">
+                <input type="url" id="settingWebhookInput" class="form-control" placeholder="https://hooks.zapier.com/...">
+                <button type="button" class="btn btn-secondary btn-sm" id="saveWebhookBtn">Save</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Phone App & Data -->
+        <div class="settings-group">
+          <div class="settings-group-label">App &amp; Data</div>
+          <div class="settings-card">
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <span class="settings-icon" style="background:rgba(94,92,230,0.16); color:#5e5ce6;"><i data-lucide="smartphone"></i></span>
+                <div>
+                  <div class="settings-title">Install Phone App</div>
+                  <div class="settings-desc">Add Plant Patrol to your home screen.</div>
+                </div>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" id="settingsInstallBtn">Open</button>
+            </div>
+            <div class="settings-divider"></div>
+            <div class="settings-row col">
+              <div class="settings-row-info">
+                <span class="settings-icon" style="background:rgba(255,159,10,0.16); color:#ff9f0a;"><i data-lucide="star"></i></span>
+                <div>
+                  <div class="settings-title">Store Review Links <span class="label-opt">(Optional)</span></div>
+                  <div class="settings-desc">Set live Apple App Store &amp; Google Play URLs for the mobile review redirect buttons.</div>
+                </div>
+              </div>
+              <input type="url" id="settingAppStoreInput" class="form-control" placeholder="https://apps.apple.com/app/id...">
+              <div class="settings-inline-input">
+                <input type="url" id="settingPlayStoreInput" class="form-control" placeholder="https://play.google.com/store/apps/details?id=app.plantpatrol.mobile">
+                <button type="button" class="btn btn-secondary btn-sm" id="saveStoreLinksBtn">Save</button>
+              </div>
+            </div>
+            <div class="settings-divider"></div>
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <span class="settings-icon" style="background:rgba(142,142,147,0.18); color:var(--text-secondary);"><i data-lucide="rotate-ccw"></i></span>
+                <div>
+                  <div class="settings-title">Reset Demo Data</div>
+                  <div class="settings-desc">Restore default sample sightings &amp; roster.</div>
+                </div>
+              </div>
+              <button type="button" class="btn btn-danger-soft btn-sm" id="resetDemoDataBtn">Reset</button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- iOS IPA BUILDER MODAL -->
+  <div class="modal-backdrop" id="iosIpaModal">
+    <div class="modal-card modal-md">
+      <div class="modal-header">
+        <div class="modal-title">
+          <i data-lucide="smartphone"></i>
+          <span>iOS IPA Package</span>
+        </div>
+        <button type="button" class="modal-close" id="closeIosIpaBtn" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div class="modal-body">
+        <div class="inline-alert warn" style="margin-bottom:14px;">
+          <strong>macOS / Xcode required to compile <code>.ipa</code>:</strong> Apple does not allow building real iOS <code>.ipa</code> binaries on Windows, so no fake file is offered here.
+        </div>
+        <div class="result-box">
+          <div class="result-box-head"><i data-lucide="cloud"></i><span>Free 1-Click Cloud Build (No Mac Needed)</span></div>
+          <ol class="result-list">
+            <li>Download the <strong>Project Zip</strong> below (includes the complete offline-bundled <code>mobile-app/ios/</code> Xcode project and <code>.github/workflows/build-ios-ipa.yml</code>).</li>
+            <li>Push the folder to a GitHub repo and open the <strong>Actions</strong> tab.</li>
+            <li>Download the compiled <strong><code>PlantPatrol.ipa</code></strong> artifact and sideload via Sideloadly, AltStore, or SideStore (or upload it to Netlify root and this button auto-downloads it!).</li>
+          </ol>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-secondary" id="ipaTryPwaBtn"><i data-lucide="download"></i> Install on iPhone Now (PWA)</button>
+          <a href="plant-patrol.zip" download class="btn btn-primary"><i data-lucide="archive"></i> Download iOS Project Zip</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MOBILE "MORE" ACTION SHEET -->
+  <div class="modal-backdrop sheet-backdrop" id="mobileMoreSheet">
+    <div class="modal-card action-sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-title">More</div>
+      <div class="sheet-list">
+        <button type="button" class="sheet-item" data-sheet-action="guide"><i data-lucide="book-open"></i><span>Field Guide</span><i data-lucide="chevron-right" class="chev"></i></button>
+        <button type="button" class="sheet-item" data-sheet-action="mobile"><i data-lucide="smartphone"></i><span>Get Phone App</span><i data-lucide="chevron-right" class="chev"></i></button>
+        <button type="button" class="sheet-item" data-sheet-action="reviews"><i data-lucide="star"></i><span>Reviews &amp; Rate App</span><i data-lucide="chevron-right" class="chev"></i></button>
+        <button type="button" class="sheet-item" data-sheet-action="help"><i data-lucide="info"></i><span>How To Use &amp; Mission</span><i data-lucide="chevron-right" class="chev"></i></button>
+        <button type="button" class="sheet-item" data-sheet-action="login"><i data-lucide="user-circle"></i><span>Account &amp; Nickname</span><i data-lucide="chevron-right" class="chev"></i></button>
+        <button type="button" class="sheet-item" data-sheet-action="settings"><i data-lucide="settings"></i><span>Settings (Light / Dark)</span><i data-lucide="chevron-right" class="chev"></i></button>
+      </div>
+      <button type="button" class="btn btn-secondary btn-block" id="closeMoreSheetBtn" style="margin-top:0.75rem;">Cancel</button>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

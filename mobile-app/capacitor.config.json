@@ -1,0 +1,21 @@
+{
+  "appId": "app.plantpatrol.mobile",
+  "appName": "Plant Patrol",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "automatic",
+    "backgroundColor": "#090c0a",
+    "preferredContentMode": "mobile"
+  },
+  "android": {
+    "backgroundColor": "#090c0a",
+    "allowMixedContent": true
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 900,
+      "backgroundColor": "#090c0a",
+      "showSpinner": false
+    }
+  }
+}
