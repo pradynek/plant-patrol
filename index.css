@@ -2016,6 +2016,85 @@ select.form-control { cursor: pointer; }
 .saved-acct-btn:hover { border-color: var(--accent); }
 .saved-acct-btn:active { transform: scale(0.98); }
 
+/* ---------- Auth Password, OTP & Owner Admin Panel ---------- */
+.pw-wrap { position: relative; display: flex; align-items: center; }
+.pw-wrap .form-control { padding-right: 38px; }
+.pw-eye {
+  position: absolute;
+  right: 6px;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-tertiary);
+}
+.pw-eye:hover { color: var(--text); }
+.pw-eye svg { width: 15px; height: 15px; }
+
+.otp-banner {
+  padding: 12px 14px;
+  border-radius: var(--r-sm);
+  background: var(--blue-soft);
+  border: 1px solid rgba(10, 132, 255, 0.25);
+  color: var(--blue-text);
+  font-size: 0.82rem;
+  line-height: 1.48;
+}
+.otp-code-demo {
+  display: inline-block;
+  margin-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  color: var(--text);
+  background: var(--surface-solid);
+  border: 1px solid var(--border-strong);
+  padding: 4px 12px;
+  border-radius: 10px;
+}
+.otp-input {
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 1.4rem;
+  font-weight: 700;
+  letter-spacing: 0.35em;
+  height: 50px;
+}
+
+.owner-admin-panel {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.owner-panel-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 12px;
+  font-size: 0.82rem;
+}
+.owner-panel-head svg { width: 18px; height: 18px; color: #ff9f0a; flex-shrink: 0; margin-top: 2px; }
+.owner-panel-head strong { display: block; color: var(--text); }
+.owner-panel-head span { font-size: 0.75rem; color: var(--text-secondary); }
+
+.admin-list { display: flex; flex-direction: column; gap: 6px; }
+.admin-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: var(--r-sm);
+  background: var(--surface-grouped);
+  border: 1px solid var(--border);
+  font-size: 0.8rem;
+}
+.badge-chip.owner-chip { background: var(--warn-soft); color: var(--warn-text); }
+.icon-btn-sm.locked { opacity: 0.55; color: var(--text-tertiary); }
+
 /* ---------- iOS Grouped Inset Settings ---------- */
 .settings-body { background: var(--surface-grouped); display: flex; flex-direction: column; gap: 18px; }
 .settings-group-label {

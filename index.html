@@ -908,40 +908,60 @@
     </div>
   </div>
 
-  <!-- LOGIN / NICKNAME PROFILE MODAL -->
+  <!-- ACCOUNT LOGIN / CREATE ACCOUNT MODAL -->
   <div class="modal-backdrop" id="loginModal">
     <div class="modal-card modal-md">
       <div class="modal-header">
         <div class="modal-title">
           <i data-lucide="user-circle"></i>
-          <span id="loginModalTitle">Sign In &amp; Choose Nickname</span>
+          <span id="loginModalTitle">Account</span>
         </div>
         <button type="button" class="modal-close" id="closeLoginBtn" aria-label="Close"><i data-lucide="x"></i></button>
       </div>
       <div class="modal-body">
         <!-- Logged-Out View -->
         <div id="loginFormView">
-          <div class="login-preview-card">
-            <div class="preview-avatar" id="loginAvatarPreview">🌿</div>
-            <div>
-              <div class="preview-nick" id="loginNickPreview">Choose your nickname</div>
-              <div class="preview-role" id="loginRolePreview">Community Spotter</div>
-            </div>
+          <div class="segmented-mini full-width" id="authModeTabs" role="tablist">
+            <button type="button" class="seg-btn active" id="authTabSignIn" data-auth-mode="signin">Sign In</button>
+            <button type="button" class="seg-btn" id="authTabSignUp" data-auth-mode="signup">Create Account</button>
           </div>
 
-          <form id="loginForm" class="clean-form">
-            <div class="form-group">
-              <label for="loginNicknameInput">Nickname <span class="req">*</span></label>
-              <input type="text" id="loginNicknameInput" class="form-control" placeholder="e.g. PineWalker, EcoMia, OakRanger" minlength="2" maxlength="24" required>
-              <span class="field-hint">Shown on sightings you tag, verifications, and your profile pill.</span>
-            </div>
+          <div id="authAlertBox" class="inline-alert hidden"></div>
 
+          <!-- SIGN IN FORM -->
+          <form id="signInForm" class="clean-form">
             <div class="form-group">
-              <label>Pick Your Badge</label>
-              <div class="avatar-picker-row" id="avatarPicker"></div>
+              <label for="signInEmailInput">Email Address</label>
+              <input type="email" id="signInEmailInput" class="form-control" placeholder="you@example.com" autocomplete="email" required>
+            </div>
+            <div class="form-group">
+              <label for="signInPasswordInput">Password</label>
+              <div class="pw-wrap">
+                <input type="password" id="signInPasswordInput" class="form-control" placeholder="Enter your password" autocomplete="current-password" required>
+                <button type="button" class="pw-eye" data-toggle-pw="signInPasswordInput" aria-label="Show password"><i data-lucide="eye"></i></button>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block" id="signInSubmitBtn">
+              <i data-lucide="log-in"></i>
+              <span>Sign In</span>
+            </button>
+          </form>
+
+          <!-- CREATE ACCOUNT — STEP 1: DETAILS -->
+          <form id="signUpForm" class="clean-form hidden">
+            <div class="login-preview-card">
+              <div class="preview-avatar" id="loginAvatarPreview">🌿</div>
+              <div>
+                <div class="preview-nick" id="loginNickPreview">Choose your nickname</div>
+                <div class="preview-role" id="loginRolePreview">Community Spotter</div>
+              </div>
             </div>
 
             <div class="form-row">
+              <div class="form-group">
+                <label for="loginNicknameInput">Nickname <span class="req">*</span></label>
+                <input type="text" id="loginNicknameInput" class="form-control" placeholder="e.g. TrailFox" minlength="2" maxlength="24" required>
+              </div>
               <div class="form-group">
                 <label for="loginRoleSelect">Role</label>
                 <select id="loginRoleSelect" class="form-control">
@@ -951,9 +971,33 @@
                   <option value="City Councilmember">City Councilmember</option>
                 </select>
               </div>
+            </div>
+
+            <div class="form-group">
+              <label>Pick Your Badge</label>
+              <div class="avatar-picker-row" id="avatarPicker"></div>
+            </div>
+
+            <div class="form-group">
+              <label for="loginEmailInput">Email Address <span class="req">*</span></label>
+              <input type="email" id="loginEmailInput" class="form-control" placeholder="you@example.com" autocomplete="email" required>
+              <span class="field-hint">We'll generate a 6-digit verification code for this email.</span>
+            </div>
+
+            <div class="form-row">
               <div class="form-group">
-                <label for="loginEmailInput">Email <span class="label-opt">(optional)</span></label>
-                <input type="email" id="loginEmailInput" class="form-control" placeholder="you@example.com">
+                <label for="signUpPasswordInput">Password <span class="req">*</span></label>
+                <div class="pw-wrap">
+                  <input type="password" id="signUpPasswordInput" class="form-control" placeholder="Min 8 characters" minlength="8" autocomplete="new-password" required>
+                  <button type="button" class="pw-eye" data-toggle-pw="signUpPasswordInput" aria-label="Show password"><i data-lucide="eye"></i></button>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="signUpConfirmInput">Confirm Password <span class="req">*</span></label>
+                <div class="pw-wrap">
+                  <input type="password" id="signUpConfirmInput" class="form-control" placeholder="Re-enter password" minlength="8" autocomplete="new-password" required>
+                  <button type="button" class="pw-eye" data-toggle-pw="signUpConfirmInput" aria-label="Show password"><i data-lucide="eye"></i></button>
+                </div>
               </div>
             </div>
 
@@ -962,25 +1006,42 @@
               <input type="tel" id="loginPhoneInput" class="form-control" placeholder="(415) 555-0142">
             </div>
 
-            <button type="submit" class="btn btn-primary btn-block">
-              <i data-lucide="log-in"></i>
-              <span>Continue to Plant Patrol</span>
+            <button type="submit" class="btn btn-primary btn-block" id="sendOtpBtn">
+              <i data-lucide="mail-check"></i>
+              <span>Send Verification Code</span>
             </button>
           </form>
 
-          <div id="savedAccountsSection" class="saved-accounts hidden">
-            <div class="saved-label">Switch Saved Profile</div>
-            <div id="savedAccountsList" class="saved-list"></div>
-          </div>
+          <!-- CREATE ACCOUNT — STEP 2: EMAIL VERIFICATION CODE -->
+          <form id="verifyOtpForm" class="clean-form hidden">
+            <div class="otp-banner" id="otpStatusBanner"></div>
+            <div class="form-group">
+              <label for="otpCodeInput">Enter 6-Digit Email Verification Code</label>
+              <input type="text" id="otpCodeInput" class="form-control otp-input" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="000000" autocomplete="one-time-code" required>
+              <span class="field-hint" id="otpExpiryHint">Code expires in 10 minutes.</span>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block">
+              <i data-lucide="shield-check"></i>
+              <span>Verify &amp; Create Account</span>
+            </button>
+            <div class="form-actions split" style="margin-top:4px;">
+              <button type="button" class="btn btn-secondary btn-sm" id="otpBackBtn">← Edit Email</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="otpResendBtn">Resend Code</button>
+            </div>
+          </form>
         </div>
 
         <!-- Logged-In Profile View -->
         <div id="profileActiveView" class="hidden">
           <div class="profile-hero-card">
             <div class="profile-hero-avatar" id="profileHeroAvatar">🌿</div>
-            <div>
+            <div style="flex:1;min-width:0;">
               <h3 id="profileHeroName">User</h3>
-              <span class="pill-chip emerald-chip" id="profileHeroRole">Community Spotter</span>
+              <div style="font-size:0.78rem;color:var(--text-secondary);margin-bottom:5px;" id="profileHeroEmail">—</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <span class="pill-chip emerald-chip" id="profileHeroRole">Community Spotter</span>
+                <span class="pill-chip soft-safe" id="profileVerifiedChip"><i data-lucide="check-circle-2" style="width:12px;height:12px;"></i> Email Verified</span>
+              </div>
             </div>
           </div>
 
@@ -1007,6 +1068,22 @@
               </button>
             </div>
           </form>
+
+          <!-- OWNER-ONLY: HIGH ADMIN MANAGEMENT -->
+          <div id="ownerAdminPanel" class="owner-admin-panel hidden">
+            <div class="owner-panel-head">
+              <i data-lucide="crown"></i>
+              <div>
+                <strong>Owner Controls — Manage High Admins</strong>
+                <span>Only you (Owner) &amp; High Admins can remove City Council or Park Rangers.</span>
+              </div>
+            </div>
+            <div class="settings-inline-input" style="margin-bottom:10px;">
+              <input type="email" id="grantAdminEmailInput" class="form-control" placeholder="account@example.com">
+              <button type="button" class="btn btn-primary btn-sm" id="grantAdminBtn">Grant Admin</button>
+            </div>
+            <div id="adminAccountsList" class="admin-list"></div>
+          </div>
         </div>
       </div>
     </div>

@@ -19,6 +19,25 @@ const AUTHORIZED_PASSCODES = Object.freeze({
 });
 const VALID_CODES = Object.values(AUTHORIZED_PASSCODES);
 
+// Owner account — password is stored strictly as a salted PBKDF2-SHA256 hash (100,000 iterations).
+// The plaintext password is NEVER stored in source code, git, APK, IPA, or browser JS.
+const OWNER_EMAIL = 'pradynekkare@gmail.com';
+const OWNER_ACCOUNT_SEED = Object.freeze({
+  id: 'usr-owner-prady',
+  nickname: 'prady',
+  email: OWNER_EMAIL,
+  phone: '',
+  role: 'Owner',
+  avatar: 'shield',
+  emailVerified: true,
+  passwordSalt: '22f0c091d69ee4d8a32798ad770b29ba',
+  passwordHash: 'd88e0c5ca1ab922e23ee009918ef694c193e5bd59629613f9c4cc32b61e22c8a',
+  passwordIterations: 100000,
+  verificationsCount: 0,
+  createdAt: 'Owner'
+});
+const PROTECTED_ROLES = ['City Councilmember', 'Park Ranger'];
+
 const AVATAR_PRESETS = [
   { id: 'leaf', icon: '🌿', bg: 'rgba(16, 185, 129, 0.22)' },
   { id: 'pine', icon: '🌲', bg: 'rgba(5, 150, 105, 0.22)' },
@@ -439,8 +458,11 @@ class PlantPatrolApp {
     this.sightings = this.loadJSON('plant_patrol_sightings_v3', INITIAL_SIGHTINGS);
     this.roster = this.loadJSON('plant_patrol_roster_v4', INITIAL_ROSTER);
     this.outbox = this.loadJSON('plant_patrol_outbox_v3', []);
-    this.users = this.loadJSON('plant_patrol_users_v3', []);
-    this.currentUser = this.loadJSON('plant_patrol_current_user_v3', null);
+    this.highAdminEmails = this.loadJSON('plant_patrol_high_admins_v1', []);
+    this.users = this.loadAccounts();
+    this.currentUser = this.loadJSON('plant_patrol_current_user_v4', null);
+    this.pendingSignup = null;
+    this.otpCooldownUntil = 0;
     this.verifiedOfficial = this.loadJSON('plant_patrol_verified_v3', null);
     this.reviews = this.loadJSON('plant_patrol_reviews_v2', INITIAL_REVIEWS);
 
@@ -1198,7 +1220,150 @@ class PlantPatrolApp {
     if (modal && modal.id === 'scannerModal') this.stopCamera();
   }
 
-  /* ---------- Login & Nickname System ---------- */
+  /* ---------- Password Hashing, Auth & Owner/Admin RBAC ---------- */
+  hexToBytes(hex) {
+    const out = new Uint8Array(hex.length / 2);
+    for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+    return out;
+  }
+
+  bytesToHex(buf) {
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  async hashPassword(password, saltHex = null, iterations = 100000) {
+    if (!window.crypto || !window.crypto.subtle) {
+      throw new Error('Secure Web Crypto API requires HTTPS or localhost.');
+    }
+    const enc = new TextEncoder();
+    const salt = saltHex ? this.hexToBytes(saltHex) : window.crypto.getRandomValues(new Uint8Array(16));
+    const key = await window.crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+    const bits = await window.crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations, hash: 'SHA-256' }, key, 256);
+    return { saltHex: this.bytesToHex(salt), hashHex: this.bytesToHex(bits), iterations };
+  }
+
+  async verifyPassword(password, account) {
+    if (!account || !account.passwordHash || !account.passwordSalt) return false;
+    const derived = await this.hashPassword(password, account.passwordSalt, account.passwordIterations || 100000);
+    if (derived.hashHex.length !== account.passwordHash.length) return false;
+    let diff = 0;
+    for (let i = 0; i < derived.hashHex.length; i++) {
+      diff |= derived.hashHex.charCodeAt(i) ^ account.passwordHash.charCodeAt(i);
+    }
+    return diff === 0;
+  }
+
+  generateOtpCode() {
+    const arr = new Uint32Array(1);
+    window.crypto.getRandomValues(arr);
+    return String(100000 + (arr[0] % 900000));
+  }
+
+  loadAccounts() {
+    const saved = this.loadJSON('plant_patrol_accounts_v1', []);
+    const list = Array.isArray(saved) ? saved.filter(u => u && u.email) : [];
+    const ownerIdx = list.findIndex(u => u.email.toLowerCase() === OWNER_EMAIL);
+    if (ownerIdx >= 0) {
+      list[ownerIdx] = {
+        ...OWNER_ACCOUNT_SEED,
+        nickname: list[ownerIdx].nickname || OWNER_ACCOUNT_SEED.nickname,
+        avatar: list[ownerIdx].avatar || OWNER_ACCOUNT_SEED.avatar,
+        verificationsCount: list[ownerIdx].verificationsCount || 0
+      };
+    } else {
+      list.unshift({ ...OWNER_ACCOUNT_SEED });
+    }
+    this.saveJSON('plant_patrol_accounts_v1', list);
+    return list;
+  }
+
+  isOwner(user = this.currentUser) {
+    return Boolean(user && user.email && user.email.toLowerCase() === OWNER_EMAIL && user.role === 'Owner');
+  }
+
+  isHighAdmin(user = this.currentUser) {
+    if (!user || !user.email) return false;
+    const email = user.email.toLowerCase();
+    return this.highAdminEmails.some(e => String(e).toLowerCase() === email);
+  }
+
+  canRemoveOfficial(user = this.currentUser) {
+    return this.isOwner(user) || this.isHighAdmin(user);
+  }
+
+  sanitizeUserForSession(u) {
+    if (!u) return null;
+    const { passwordHash, passwordSalt, passwordIterations, ...safe } = u;
+    return safe;
+  }
+
+  showAuthAlert(type, htmlMsg) {
+    const box = document.getElementById('authAlertBox');
+    if (!box) return;
+    box.className = `inline-alert ${type}`;
+    box.innerHTML = htmlMsg;
+    box.classList.remove('hidden');
+  }
+
+  hideAuthAlert() {
+    document.getElementById('authAlertBox')?.classList.add('hidden');
+  }
+
+  setAuthMode(mode) {
+    this.hideAuthAlert();
+    document.getElementById('authTabSignIn')?.classList.toggle('active', mode === 'signin');
+    document.getElementById('authTabSignUp')?.classList.toggle('active', mode === 'signup');
+    document.getElementById('signInForm')?.classList.toggle('hidden', mode !== 'signin');
+    document.getElementById('signUpForm')?.classList.toggle('hidden', mode !== 'signup');
+    document.getElementById('verifyOtpForm')?.classList.toggle('hidden', mode !== 'otp');
+    const tabs = document.getElementById('authModeTabs');
+    if (tabs) tabs.classList.toggle('hidden', mode === 'otp');
+    const title = document.getElementById('loginModalTitle');
+    if (title) {
+      title.textContent = mode === 'otp' ? 'Verify Your Email' : mode === 'signup' ? 'Create Account' : 'Sign In';
+    }
+    this.initLucide();
+  }
+
+  async sendEmailVerificationOtp(pending) {
+    const code = this.generateOtpCode();
+    pending.code = code;
+    pending.expiresAt = Date.now() + 10 * 60 * 1000;
+    pending.attempts = 0;
+    this.pendingSignup = pending;
+
+    let webhookSent = false;
+    if (this.settings.webhookUrl) {
+      try {
+        const res = await fetch(this.settings.webhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            type: 'email_verification',
+            to: pending.email,
+            nickname: pending.nickname,
+            code,
+            expiresInMinutes: 10
+          })
+        });
+        webhookSent = res.ok;
+      } catch {}
+    }
+
+    const banner = document.getElementById('otpStatusBanner');
+    if (banner) {
+      if (webhookSent) {
+        banner.innerHTML = `<strong>Verification code sent!</strong> Check <strong>${this.escapeHtml(pending.email)}</strong> for your 6-digit code.`;
+      } else {
+        banner.innerHTML = `<strong>Verification code generated for ${this.escapeHtml(pending.email)}.</strong><br><span style="font-size:0.76rem;opacity:0.9;">No email server/webhook is connected in Settings yet, so your code is shown here for local verification:</span><br><span class="otp-code-demo">${this.escapeHtml(code)}</span>`;
+      }
+    }
+    this.otpCooldownUntil = Date.now() + 30 * 1000;
+    this.setAuthMode('otp');
+    const input = document.getElementById('otpCodeInput');
+    if (input) { input.value = ''; input.focus(); }
+  }
+
   initLoginSystem() {
     this.renderAvatarPicker('avatarPicker', this.selectedLoginAvatar, (id) => {
       this.selectedLoginAvatar = id;
@@ -1208,48 +1373,156 @@ class PlantPatrolApp {
       this.selectedEditAvatar = id;
     });
 
+    // Show / hide password eye toggles
+    document.querySelectorAll('[data-toggle-pw]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const inp = document.getElementById(btn.getAttribute('data-toggle-pw'));
+        if (!inp) return;
+        inp.type = inp.type === 'password' ? 'text' : 'password';
+      });
+    });
+
+    document.getElementById('authTabSignIn')?.addEventListener('click', () => this.setAuthMode('signin'));
+    document.getElementById('authTabSignUp')?.addEventListener('click', () => this.setAuthMode('signup'));
     document.getElementById('loginNicknameInput')?.addEventListener('input', () => this.updateLoginPreview());
     document.getElementById('loginRoleSelect')?.addEventListener('change', () => this.updateLoginPreview());
 
-    document.getElementById('loginForm')?.addEventListener('submit', (e) => {
+    // SIGN IN (email + password verified against PBKDF2-SHA256 hash)
+    document.getElementById('signInForm')?.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const nick = (document.getElementById('loginNicknameInput')?.value || '').trim();
-      const role = document.getElementById('loginRoleSelect')?.value || 'Community Spotter';
-      const email = (document.getElementById('loginEmailInput')?.value || '').trim();
-      const phone = (document.getElementById('loginPhoneInput')?.value || '').trim();
-
-      if (nick.length < 2) {
-        this.showToast('Nickname too short', 'Choose a nickname with at least 2 characters.', 'warn');
-        return;
+      this.hideAuthAlert();
+      const email = (document.getElementById('signInEmailInput')?.value || '').trim().toLowerCase();
+      const password = document.getElementById('signInPasswordInput')?.value || '';
+      const account = this.users.find(u => u.email.toLowerCase() === email);
+      if (!account) {
+        return this.showAuthAlert('error', 'No account found with that email. Switch to <strong>Create Account</strong> to sign up.');
       }
-
-      const existing = this.users.find(u => u.nickname.toLowerCase() === nick.toLowerCase());
-      const user = existing ? { ...existing, role, email: email || existing.email, phone: phone || existing.phone, avatar: this.selectedLoginAvatar } : {
-        id: `usr-${Date.now()}`,
-        nickname: nick,
-        role,
-        email,
-        phone,
-        avatar: this.selectedLoginAvatar,
-        verificationsCount: 0,
-        createdAt: new Date().toLocaleDateString()
-      };
-
-      this.currentUser = user;
+      try {
+        const ok = await this.verifyPassword(password, account);
+        if (!ok) {
+          return this.showAuthAlert('error', 'Incorrect password. Please try again.');
+        }
+      } catch (err) {
+        return this.showAuthAlert('error', this.escapeHtml(err.message));
+      }
+      // Re-sync High Admin role with Owner-managed list
+      if (!this.isOwner(account)) {
+        const isAdm = this.highAdminEmails.some(e => String(e).toLowerCase() === email);
+        if (isAdm) {
+          account.role = 'High Admin';
+        } else if (account.role === 'High Admin') {
+          account.role = 'Community Spotter';
+        }
+      }
+      this.currentUser = this.sanitizeUserForSession(account);
       this.persistCurrentUser();
+      document.getElementById('signInPasswordInput').value = '';
       this.closeModal('loginModal');
       this.updateHeaderProfile();
       this.prefillUserFields();
-      this.showToast(`Welcome, ${user.nickname}!`, `Signed in as ${user.role}.`, 'success');
+      this.renderRoster();
+      this.showToast(`Welcome back, ${account.nickname}!`, `Signed in as ${account.role}.`, 'success');
     });
 
+    // CREATE ACCOUNT — STEP 1: Validate & send 6-digit email verification code
+    document.getElementById('signUpForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      this.hideAuthAlert();
+      const nickname = (document.getElementById('loginNicknameInput')?.value || '').trim();
+      const role = document.getElementById('loginRoleSelect')?.value || 'Community Spotter';
+      const email = (document.getElementById('loginEmailInput')?.value || '').trim().toLowerCase();
+      const phone = (document.getElementById('loginPhoneInput')?.value || '').trim();
+      const password = document.getElementById('signUpPasswordInput')?.value || '';
+      const confirmPw = document.getElementById('signUpConfirmInput')?.value || '';
+
+      if (nickname.length < 2) return this.showAuthAlert('error', 'Choose a nickname with at least 2 characters.');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return this.showAuthAlert('error', 'Please enter a valid email address.');
+      if (this.users.some(u => u.email.toLowerCase() === email)) {
+        return this.showAuthAlert('error', 'An account with this email already exists. Switch to <strong>Sign In</strong>.');
+      }
+      if (password.length < 8) return this.showAuthAlert('error', 'Password must be at least 8 characters long.');
+      if (password !== confirmPw) return this.showAuthAlert('error', 'Passwords do not match.');
+      if (role === 'Owner' || role === 'High Admin') return this.showAuthAlert('error', 'That role cannot be self-selected.');
+
+      const assignedRole = this.highAdminEmails.includes(email) ? 'High Admin' : role;
+      await this.sendEmailVerificationOtp({
+        nickname, role: assignedRole, email, phone, password, avatar: this.selectedLoginAvatar
+      });
+    });
+
+    // CREATE ACCOUNT — STEP 2: Verify 6-digit code & create account with hashed password
+    document.getElementById('verifyOtpForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      this.hideAuthAlert();
+      const p = this.pendingSignup;
+      if (!p) return this.setAuthMode('signup');
+      if (Date.now() > p.expiresAt) {
+        return this.showAuthAlert('error', 'Verification code expired. Click <strong>Resend Code</strong>.');
+      }
+      const entered = (document.getElementById('otpCodeInput')?.value || '').trim();
+      if (entered !== p.code) {
+        p.attempts = (p.attempts || 0) + 1;
+        if (p.attempts >= 5) {
+          this.pendingSignup = null;
+          this.setAuthMode('signup');
+          return this.showAuthAlert('error', 'Too many wrong attempts. Please request a new verification code.');
+        }
+        return this.showAuthAlert('error', `Incorrect code (${5 - p.attempts} attempts left).`);
+      }
+
+      try {
+        const hashed = await this.hashPassword(p.password);
+        const newAccount = {
+          id: `usr-${Date.now()}`,
+          nickname: p.nickname,
+          email: p.email,
+          phone: p.phone,
+          role: p.role,
+          avatar: p.avatar,
+          emailVerified: true,
+          passwordSalt: hashed.saltHex,
+          passwordHash: hashed.hashHex,
+          passwordIterations: hashed.iterations,
+          verificationsCount: 0,
+          createdAt: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+        };
+        this.users.push(newAccount);
+        this.saveJSON('plant_patrol_accounts_v1', this.users);
+        this.currentUser = this.sanitizeUserForSession(newAccount);
+        this.pendingSignup = null;
+        this.persistCurrentUser();
+        ['signUpPasswordInput', 'signUpConfirmInput', 'otpCodeInput'].forEach(id => {
+          const el = document.getElementById(id); if (el) el.value = '';
+        });
+        this.closeModal('loginModal');
+        this.updateHeaderProfile();
+        this.prefillUserFields();
+        this.renderRoster();
+        this.showToast(`Account created, ${newAccount.nickname}!`, `Email verified • ${newAccount.role}`, 'success');
+      } catch (err) {
+        return this.showAuthAlert('error', this.escapeHtml(err.message));
+      }
+    });
+
+    document.getElementById('otpBackBtn')?.addEventListener('click', () => this.setAuthMode('signup'));
+    document.getElementById('otpResendBtn')?.addEventListener('click', async () => {
+      if (!this.pendingSignup) return;
+      if (Date.now() < this.otpCooldownUntil) {
+        const wait = Math.ceil((this.otpCooldownUntil - Date.now()) / 1000);
+        return this.showToast('Please wait', `You can resend in ${wait}s.`, 'warn');
+      }
+      this.hideAuthAlert();
+      await this.sendEmailVerificationOtp(this.pendingSignup);
+      this.showToast('New code sent', `Generated a fresh code for ${this.pendingSignup.email}.`, 'info');
+    });
+
+    // PROFILE UPDATE
     document.getElementById('profileUpdateForm')?.addEventListener('submit', (e) => {
       e.preventDefault();
       if (!this.currentUser) return;
       const newNick = (document.getElementById('editNicknameInput')?.value || '').trim();
       if (newNick.length < 2) {
-        this.showToast('Nickname too short', 'Use at least 2 characters.', 'warn');
-        return;
+        return this.showToast('Nickname too short', 'Use at least 2 characters.', 'warn');
       }
       this.currentUser.nickname = newNick;
       this.currentUser.avatar = this.selectedEditAvatar;
@@ -1260,11 +1533,39 @@ class PlantPatrolApp {
       this.showToast('Profile saved', `Your nickname is now ${newNick}.`, 'success');
     });
 
+    // OWNER: Grant High Admin by email
+    document.getElementById('grantAdminBtn')?.addEventListener('click', () => {
+      if (!this.isOwner()) {
+        return this.showToast('Owner Only', 'Only the Owner can assign High Admins.', 'danger');
+      }
+      const inp = document.getElementById('grantAdminEmailInput');
+      const email = (inp?.value || '').trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+        return this.showToast('Invalid email', 'Enter a valid email address.', 'warn');
+      }
+      if (email === OWNER_EMAIL) {
+        return this.showToast('Already Owner', 'pradynekkare@gmail.com is already the Owner.', 'info');
+      }
+      if (!this.highAdminEmails.includes(email)) {
+        this.highAdminEmails.push(email);
+        this.saveJSON('plant_patrol_high_admins_v1', this.highAdminEmails);
+      }
+      const acct = this.users.find(u => u.email.toLowerCase() === email);
+      if (acct) {
+        acct.role = 'High Admin';
+        this.saveJSON('plant_patrol_accounts_v1', this.users);
+      }
+      if (inp) inp.value = '';
+      this.renderOwnerAdminPanel();
+      this.showToast('High Admin granted', `${email} can now remove City Council & Rangers.`, 'success');
+    });
+
     document.getElementById('signOutBtn')?.addEventListener('click', () => {
       const oldName = this.currentUser?.nickname || 'account';
       this.currentUser = null;
-      localStorage.removeItem('plant_patrol_current_user_v3');
+      localStorage.removeItem('plant_patrol_current_user_v4');
       this.updateHeaderProfile();
+      this.renderRoster();
       this.closeModal('loginModal');
       this.showToast('Signed out', `See you soon, ${oldName}.`, 'info');
     });
@@ -1272,11 +1573,13 @@ class PlantPatrolApp {
 
   persistCurrentUser() {
     if (!this.currentUser) return;
-    this.saveJSON('plant_patrol_current_user_v3', this.currentUser);
-    const idx = this.users.findIndex(u => u.id === this.currentUser.id);
-    if (idx >= 0) this.users[idx] = { ...this.currentUser };
-    else this.users.unshift({ ...this.currentUser });
-    this.saveJSON('plant_patrol_users_v3', this.users);
+    const safe = this.sanitizeUserForSession(this.currentUser);
+    this.saveJSON('plant_patrol_current_user_v4', safe);
+    const idx = this.users.findIndex(u => u.email.toLowerCase() === safe.email.toLowerCase());
+    if (idx >= 0) {
+      this.users[idx] = { ...this.users[idx], nickname: safe.nickname, avatar: safe.avatar, verificationsCount: safe.verificationsCount || 0 };
+      this.saveJSON('plant_patrol_accounts_v1', this.users);
+    }
   }
 
   renderAvatarPicker(containerId, selectedId, onPick) {
@@ -1310,6 +1613,7 @@ class PlantPatrolApp {
     const formView = document.getElementById('loginFormView');
     const activeView = document.getElementById('profileActiveView');
     const title = document.getElementById('loginModalTitle');
+    const ownerPanel = document.getElementById('ownerAdminPanel');
 
     if (this.currentUser) {
       formView?.classList.add('hidden');
@@ -1320,8 +1624,13 @@ class PlantPatrolApp {
       if (heroAv) { heroAv.textContent = av.icon; heroAv.style.background = av.bg; }
       const heroName = document.getElementById('profileHeroName');
       if (heroName) heroName.textContent = this.currentUser.nickname;
+      const heroEmail = document.getElementById('profileHeroEmail');
+      if (heroEmail) heroEmail.textContent = this.currentUser.email || '';
       const heroRole = document.getElementById('profileHeroRole');
-      if (heroRole) heroRole.textContent = this.currentUser.role;
+      if (heroRole) {
+        heroRole.textContent = this.currentUser.role;
+        heroRole.className = this.isOwner() ? 'pill-chip owner-chip' : this.isHighAdmin() ? 'pill-chip soft-blue' : 'pill-chip emerald-chip';
+      }
       const editInput = document.getElementById('editNicknameInput');
       if (editInput) editInput.value = this.currentUser.nickname;
 
@@ -1333,51 +1642,73 @@ class PlantPatrolApp {
       if (sc) sc.textContent = mySightings;
       const vc = document.getElementById('profileVerifyCount');
       if (vc) vc.textContent = this.currentUser.verificationsCount || 0;
+
+      if (ownerPanel) {
+        ownerPanel.classList.toggle('hidden', !this.isOwner());
+        if (this.isOwner()) this.renderOwnerAdminPanel();
+      }
     } else {
       activeView?.classList.add('hidden');
       formView?.classList.remove('hidden');
-      if (title) title.textContent = 'Sign In & Choose Nickname';
+      this.setAuthMode('signin');
       this.updateLoginPreview();
-
-      const savedSection = document.getElementById('savedAccountsSection');
-      const savedList = document.getElementById('savedAccountsList');
-      if (savedSection && savedList) {
-        if (this.users.length > 0) {
-          savedSection.classList.remove('hidden');
-          savedList.innerHTML = this.users.slice(0, 4).map(u => {
-            const av = this.getAvatar(u.avatar);
-            return `
-              <button type="button" class="saved-acct-btn" data-switch-uid="${this.escapeHtml(u.id)}">
-                <span class="profile-avatar sm" style="background:${av.bg};">${av.icon}</span>
-                <div style="flex:1;">
-                  <div class="cell-primary">${this.escapeHtml(u.nickname)}</div>
-                  <div class="cell-sub">${this.escapeHtml(u.role)}</div>
-                </div>
-                <i data-lucide="chevron-right" style="width:16px;height:16px;color:var(--text-tertiary);"></i>
-              </button>
-            `;
-          }).join('');
-          savedList.querySelectorAll('[data-switch-uid]').forEach(btn => {
-            btn.addEventListener('click', () => {
-              const target = this.users.find(u => u.id === btn.getAttribute('data-switch-uid'));
-              if (target) {
-                this.currentUser = target;
-                this.persistCurrentUser();
-                this.updateHeaderProfile();
-                this.prefillUserFields();
-                this.closeModal('loginModal');
-                this.showToast(`Welcome back, ${target.nickname}!`, '', 'success');
-              }
-            });
-          });
-        } else {
-          savedSection.classList.add('hidden');
-        }
-      }
     }
 
     document.getElementById('loginModal')?.classList.add('active');
     this.initLucide();
+  }
+
+  renderOwnerAdminPanel() {
+    const list = document.getElementById('adminAccountsList');
+    if (!list || !this.isOwner()) return;
+    const allEmails = new Set([
+      ...this.users.map(u => u.email.toLowerCase()),
+      ...this.highAdminEmails.map(e => e.toLowerCase())
+    ]);
+    list.innerHTML = Array.from(allEmails).map(email => {
+      const acct = this.users.find(u => u.email.toLowerCase() === email);
+      const isOwn = email === OWNER_EMAIL;
+      const isAdm = this.highAdminEmails.includes(email) || acct?.role === 'High Admin';
+      const label = acct ? `${this.escapeHtml(acct.nickname)} • ${this.escapeHtml(email)}` : this.escapeHtml(email);
+      const roleChip = isOwn
+        ? '<span class="badge-chip owner-chip">Owner</span>'
+        : isAdm
+          ? '<span class="badge-chip soft-blue">High Admin</span>'
+          : `<span class="badge-chip soft-neutral">${this.escapeHtml(acct?.role || 'User')}</span>`;
+      const actionBtn = isOwn
+        ? ''
+        : `<button type="button" class="btn ${isAdm ? 'btn-danger-soft' : 'btn-secondary'} btn-sm" data-admin-email="${this.escapeHtml(email)}" data-admin-act="${isAdm ? 'revoke' : 'grant'}" style="height:28px;padding:0 10px;font-size:0.72rem;">${isAdm ? 'Revoke' : 'Make Admin'}</button>`;
+      return `
+        <div class="admin-row">
+          <div style="min-width:0;overflow:hidden;">
+            <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${label}</div>
+            <div style="margin-top:3px;">${roleChip}</div>
+          </div>
+          ${actionBtn}
+        </div>
+      `;
+    }).join('');
+
+    list.querySelectorAll('[data-admin-email]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (!this.isOwner()) return;
+        const email = btn.getAttribute('data-admin-email');
+        const act = btn.getAttribute('data-admin-act');
+        if (act === 'grant') {
+          if (!this.highAdminEmails.includes(email)) this.highAdminEmails.push(email);
+          const acct = this.users.find(u => u.email.toLowerCase() === email);
+          if (acct) acct.role = 'High Admin';
+        } else {
+          this.highAdminEmails = this.highAdminEmails.filter(e => e !== email);
+          const acct = this.users.find(u => u.email.toLowerCase() === email);
+          if (acct && acct.role === 'High Admin') acct.role = 'Community Spotter';
+        }
+        this.saveJSON('plant_patrol_high_admins_v1', this.highAdminEmails);
+        this.saveJSON('plant_patrol_accounts_v1', this.users);
+        this.renderOwnerAdminPanel();
+        this.showToast(act === 'grant' ? 'High Admin granted' : 'High Admin revoked', email, 'info');
+      });
+    });
   }
 
   updateHeaderProfile() {
@@ -2430,7 +2761,11 @@ ${typeof window !== 'undefined' ? `${window.location.origin}${window.location.pa
           <td>
             <div class="row-actions">
               <button type="button" class="icon-btn-sm" data-open-vault="${this.escapeHtml(sub.id)}" title="Open Vault"><i data-lucide="key-round"></i></button>
-              <button type="button" class="icon-btn-sm" data-del-sub="${this.escapeHtml(sub.id)}" title="Remove"><i data-lucide="trash-2"></i></button>
+              ${(() => {
+                const isProtected = PROTECTED_ROLES.includes(sub.role);
+                const blocked = isProtected && !this.canRemoveOfficial();
+                return `<button type="button" class="icon-btn-sm ${blocked ? 'locked' : ''}" data-del-sub="${this.escapeHtml(sub.id)}" title="${blocked ? 'Owner or High Admin required' : 'Remove'}"><i data-lucide="${blocked ? 'lock' : 'trash-2'}"></i></button>`;
+              })()}
             </div>
           </td>
         </tr>
@@ -2452,7 +2787,18 @@ ${typeof window !== 'undefined' ? `${window.location.origin}${window.location.pa
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-del-sub');
         const sub = this.roster.find(r => r.id === id);
-        if (!sub || !confirm(`Remove ${sub.name} from the alert directory?`)) return;
+        if (!sub) return;
+        if (PROTECTED_ROLES.includes(sub.role) && !this.canRemoveOfficial()) {
+          this.showToast(
+            'Access Denied',
+            `Only the Owner or a High Admin can remove ${sub.role}s.`,
+            'danger',
+            this.currentUser ? null : 'Sign In',
+            this.currentUser ? null : () => this.openLoginModal()
+          );
+          return;
+        }
+        if (!confirm(`Remove ${sub.name} (${sub.role}) from the alert directory?`)) return;
         this.roster = this.roster.filter(r => r.id !== id);
         this.saveJSON('plant_patrol_roster_v4', this.roster);
         this.renderRoster();
