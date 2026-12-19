@@ -12,6 +12,12 @@
 const AI_PROXY_URL = (typeof window !== 'undefined' && window.PLANT_PATROL_CONFIG && window.PLANT_PATROL_CONFIG.aiProxyUrl)
   ? String(window.PLANT_PATROL_CONFIG.aiProxyUrl).replace(/\/$/, '')
   : '';
+const SUPABASE_URL = (typeof window !== 'undefined' && window.PLANT_PATROL_CONFIG && window.PLANT_PATROL_CONFIG.supabaseUrl)
+  ? String(window.PLANT_PATROL_CONFIG.supabaseUrl).replace(/\/$/, '')
+  : '';
+const SUPABASE_KEY = (typeof window !== 'undefined' && window.PLANT_PATROL_CONFIG && window.PLANT_PATROL_CONFIG.supabasePublishableKey)
+  ? String(window.PLANT_PATROL_CONFIG.supabasePublishableKey)
+  : '';
 const AUTHORIZED_PASSCODES = Object.freeze({
   master: '3412',
   biohazard: '8821',
@@ -408,7 +414,7 @@ const SAMPLE_PLANT_PRESETS = {
 class PlantPatrolApp {
   constructor() {
     this.settings = this.loadSettings();
-    this.sightings = this.loadJSON('plant_patrol_sightings_v3', INITIAL_SIGHTINGS);
+    this.sightings = this.loadJSON('plant_patrol_sightings_v3', SUPABASE_URL ? [] : INITIAL_SIGHTINGS);
     this.roster = this.loadJSON('plant_patrol_roster_v4', INITIAL_ROSTER);
     this.outbox = this.loadJSON('plant_patrol_outbox_v3', []);
     this.highAdminEmails = this.loadJSON('plant_patrol_high_admins_v1', []);
@@ -603,6 +609,13 @@ class PlantPatrolApp {
     this.updateBadges();
     this.initLucide();
 
+    if (this.hasSupabase()) {
+      this.syncSightingsFromCloud();
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') this.syncSightingsFromCloud();
+      });
+    }
+
     // Update sliding indicators after fonts/layout settle
     requestAnimationFrame(() => {
       this.positionIndicator('mainNav', 'mainNavIndicator', '.nav-tab.active');
@@ -705,6 +718,9 @@ class PlantPatrolApp {
       }
       if (tabName === 'map' && this.map) {
         setTimeout(() => this.map.invalidateSize(), 220);
+      }
+      if ((tabName === 'map' || tabName === 'sightings') && this.hasSupabase()) {
+        this.syncSightingsFromCloud();
       }
     });
 
@@ -1049,6 +1065,98 @@ class PlantPatrolApp {
     this.renderMapMarkers();
     this.renderSightingsFeed();
     this.showToast('Removed from feed', `${item.species} was deleted.`, 'info');
+    if (this.hasSupabase()) {
+      this.supabaseRest(`/rest/v1/sightings?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(err => {
+        console.warn('Supabase delete failed:', err);
+        this.showToast('Cloud sync warning', 'Could not delete from cloud database.', 'warn');
+      });
+    }
+  }
+
+  /* ---------- Supabase Shared Cloud Sightings Sync ---------- */
+  hasSupabase() {
+    return Boolean(SUPABASE_URL && SUPABASE_KEY);
+  }
+
+  async supabaseRest(path, options = {}) {
+    if (!this.hasSupabase()) return null;
+    const res = await fetch(`${SUPABASE_URL}${path}`, {
+      method: options.method || 'GET',
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`,
+        'Content-Type': 'application/json',
+        ...(options.headers || {})
+      },
+      body: options.body ? JSON.stringify(options.body) : undefined
+    });
+    if (!res.ok) {
+      const msg = await res.text().catch(() => '');
+      throw new Error(`Supabase HTTP ${res.status}: ${msg}`);
+    }
+    if (res.status === 204) return null;
+    const txt = await res.text();
+    return txt ? JSON.parse(txt) : null;
+  }
+
+  mapDbRowToSighting(row) {
+    return {
+      id: row.id,
+      species: row.species,
+      scientific: row.scientific || '',
+      dangerLevel: row.danger_level || 'safe',
+      dangerTitle: row.danger_title || 'Safe / Beneficial Plant',
+      threatScore: Number(row.threat_score || 0),
+      description: row.description || '',
+      stopProtocol: Array.isArray(row.stop_protocol) ? row.stop_protocol : [],
+      nativeAlternatives: row.native_alternatives || '',
+      imageUrl: row.image_url || 'assets/leaf-mark.png',
+      lat: Number(row.lat || 37.7749),
+      lng: Number(row.lng || -122.4194),
+      locationText: row.location_text || '',
+      reportedBy: row.reported_by || 'Patroller',
+      reportedAt: row.reported_at || 'Recently',
+      status: row.status || 'active',
+      verifications: Number(row.verifications || 1)
+    };
+  }
+
+  mapSightingToDbRow(s) {
+    const img = String(s.imageUrl || 'assets/leaf-mark.png');
+    return {
+      id: s.id,
+      species: s.species,
+      scientific: s.scientific || '',
+      danger_level: ['safe', 'invasive', 'toxic'].includes(s.dangerLevel) ? s.dangerLevel : 'safe',
+      danger_title: s.dangerTitle || 'Safe / Beneficial Plant',
+      threat_score: Number(s.threatScore || 0),
+      description: s.description || '',
+      stop_protocol: Array.isArray(s.stopProtocol) ? s.stopProtocol : [],
+      native_alternatives: s.nativeAlternatives || '',
+      image_url: img.length > 180000 ? 'assets/leaf-mark.png' : img,
+      lat: Number(s.lat || 37.7749),
+      lng: Number(s.lng || -122.4194),
+      location_text: s.locationText || '',
+      reported_by: s.reportedBy || 'Patroller',
+      reported_at: s.reportedAt || 'Just now',
+      status: s.status === 'cleared' ? 'cleared' : 'active',
+      verifications: Number(s.verifications || 1)
+    };
+  }
+
+  async syncSightingsFromCloud() {
+    if (!this.hasSupabase()) return;
+    try {
+      const rows = await this.supabaseRest('/rest/v1/sightings?select=*&order=created_at.desc');
+      if (!Array.isArray(rows)) return;
+      this.sightings = rows.map(r => this.mapDbRowToSighting(r));
+      this.saveJSON('plant_patrol_sightings_v3', this.sightings);
+      this.updateStatsBar();
+      this.renderMapMarkers();
+      this.renderSightingsFeed();
+    } catch (err) {
+      console.warn('Supabase sync failed, using local cache:', err);
+    }
   }
 
   updateStatsBar() {
@@ -1094,6 +1202,12 @@ class PlantPatrolApp {
       this.updateStatsBar();
       this.renderMapMarkers();
       this.renderSightingsFeed();
+      if (this.hasSupabase()) {
+        this.supabaseRest(`/rest/v1/sightings?id=eq.${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          body: { status: item.status }
+        }).catch(err => console.warn('Supabase status update failed:', err));
+      }
       this.showToast(
         item.status === 'cleared' ? 'Sighting marked cleared' : 'Sighting re-opened',
         `${item.species} status updated.`,
@@ -1109,6 +1223,12 @@ class PlantPatrolApp {
     if (!item) return;
     item.verifications += 1;
     this.saveJSON('plant_patrol_sightings_v3', this.sightings);
+    if (this.hasSupabase()) {
+      this.supabaseRest(`/rest/v1/sightings?id=eq.${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: { verifications: item.verifications }
+      }).catch(err => console.warn('Supabase verify update failed:', err));
+    }
 
     if (this.currentUser) {
       this.currentUser.verificationsCount = (this.currentUser.verificationsCount || 0) + 1;
@@ -1811,26 +1931,30 @@ class PlantPatrolApp {
       this.switchTab('mobile');
     });
 
-    document.getElementById('resetDemoDataBtn')?.addEventListener('click', () => {
-      if (!confirm('Reset sightings, roster, and alert outbox back to defaults?')) return;
-      this.sightings = INITIAL_SIGHTINGS.map(x => ({ ...x }));
+    document.getElementById('resetDemoDataBtn')?.addEventListener('click', async () => {
+      if (!confirm('Reload shared sightings and reset local roster/outbox cache?')) return;
       this.roster = INITIAL_ROSTER.map(x => ({ ...x }));
       this.outbox = [];
       this.verifiedOfficial = null;
       this.unreadAlerts = 0;
-      this.saveJSON('plant_patrol_sightings_v3', this.sightings);
       this.saveJSON('plant_patrol_roster_v4', this.roster);
       this.saveJSON('plant_patrol_outbox_v3', this.outbox);
       localStorage.removeItem('plant_patrol_verified_v3');
-      this.renderMapMarkers();
-      this.renderSightingsFeed();
+      if (this.hasSupabase()) {
+        await this.syncSightingsFromCloud();
+      } else {
+        this.sightings = INITIAL_SIGHTINGS.map(x => ({ ...x }));
+        this.saveJSON('plant_patrol_sightings_v3', this.sightings);
+        this.renderMapMarkers();
+        this.renderSightingsFeed();
+        this.updateStatsBar();
+      }
       this.renderRoster();
       this.renderOutbox();
       this.renderVault();
-      this.updateStatsBar();
       this.updateBadges();
       this.closeModal('settingsModal');
-      this.showToast('Demo data restored', 'Default sightings and roster loaded.', 'info');
+      this.showToast('Synced', 'Latest shared sightings loaded.', 'info');
     });
   }
 
@@ -2833,6 +2957,17 @@ class PlantPatrolApp {
     this.closeModal('newSightingModal');
     this.switchTab('map');
     this.map?.setView([lat, lng], 14);
+
+    if (this.hasSupabase()) {
+      this.supabaseRest('/rest/v1/sightings', {
+        method: 'POST',
+        headers: { Prefer: 'return=representation' },
+        body: this.mapSightingToDbRow(newSighting)
+      }).catch(err => {
+        console.warn('Supabase insert failed:', err);
+        this.showToast('Cloud sync warning', 'Saved locally, but could not sync to cloud database.', 'warn');
+      });
+    }
 
     if (this.isDangerous(newSighting) && this.settings.autoAlert) {
       await this.dispatchDangerAlert(newSighting, { source: 'Map Sighting Tagged', locationText, lat, lng });

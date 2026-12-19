@@ -1,10 +1,10 @@
-const CACHE_NAME = 'plant-patrol-v19';
+const CACHE_NAME = 'plant-patrol-v20';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './index.css?v=19',
-  './config.js?v=19',
-  './app.js?v=19',
+  './index.css?v=20',
+  './config.js?v=20',
+  './app.js?v=20',
   './manifest.json',
   './assets/vendor/leaflet.css',
   './assets/vendor/leaflet.js',
