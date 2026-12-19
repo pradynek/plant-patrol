@@ -2228,6 +2228,7 @@ class PlantPatrolApp {
 
     let result = null;
     let dispatchRecord = null;
+    let scanErrorReason = '';
     try {
       if (this.selectedImageData && AI_PROXY_URL) {
         const gemini = await this.analyzeWithGeminiAI(this.selectedImageData, this.selectedFileName);
@@ -2248,6 +2249,9 @@ class PlantPatrolApp {
       }
     } catch (err) {
       console.warn('Gemini vision fallback:', err);
+      scanErrorReason = err?.code === 'MISSING_GEMINI_SECRET'
+        ? 'missing_secret'
+        : String(err?.message || '');
       const fileHint = this.extractPlantQueryFromFilename(this.selectedFileName);
       if (fileHint) {
         try { result = await this.fetchLivePlantIntel(fileHint, { uploadedImageUrl: this.selectedImageData }); } catch {}
@@ -2258,7 +2262,7 @@ class PlantPatrolApp {
 
     if (!result) {
       this.closeModal('scannerModal');
-      this.displayUnmatchedPhotoModal(this.selectedImageData);
+      this.displayUnmatchedPhotoModal(this.selectedImageData, scanErrorReason);
       return;
     }
 
@@ -2276,11 +2280,38 @@ class PlantPatrolApp {
     this.displayResultModal(result, dispatchRecord);
   }
 
+  async compressImageForVision(imageDataUrl, maxSide = 1024) {
+    if (!imageDataUrl || !imageDataUrl.startsWith('data:image/')) return null;
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const w = img.naturalWidth || 800;
+        const h = img.naturalHeight || 800;
+        const scale = Math.min(1, maxSide / Math.max(w, h));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(w * scale));
+        c.height = Math.max(1, Math.round(h * scale));
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        const dataUrl = c.toDataURL('image/jpeg', 0.85);
+        resolve({ mimeType: 'image/jpeg', base64Data: dataUrl.replace(/^data:image\/jpeg;base64,/, '') });
+      };
+      img.onerror = () => resolve(null);
+      img.src = imageDataUrl;
+    });
+  }
+
   async analyzeWithGeminiAI(imageDataUrl, fileName = '') {
     let mimeType = 'image/jpeg';
     let base64Data = '';
 
-    if (imageDataUrl.startsWith('data:')) {
+    const compressed = await this.compressImageForVision(imageDataUrl, 1024);
+    if (compressed) {
+      mimeType = compressed.mimeType;
+      base64Data = compressed.base64Data;
+    } else if (imageDataUrl.startsWith('data:')) {
       const m = imageDataUrl.match(/^data:([^;]+);base64,(.+)$/);
       if (m) { mimeType = m[1]; base64Data = m[2]; }
     } else if (imageDataUrl.endsWith('.svg')) {
@@ -2300,13 +2331,23 @@ class PlantPatrolApp {
       throw new Error('AI proxy URL not configured.');
     }
 
+    const headers = { 'Content-Type': 'application/json' };
+    if (SUPABASE_KEY && AI_PROXY_URL.includes('.supabase.co')) {
+      headers.apikey = SUPABASE_KEY;
+    }
+
     const res = await fetch(`${AI_PROXY_URL}/analyze-plant`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ mimeType, base64Data, fileName })
     });
 
-    if (!res.ok) throw new Error(`AI proxy HTTP ${res.status}`);
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      const err = new Error(errBody.error || `AI proxy HTTP ${res.status}`);
+      if (errBody.code) err.code = errBody.code;
+      throw err;
+    }
     const parsed = await res.json();
 
     if (parsed.isWeed === false || parsed.dangerLevel === 'safe') {
@@ -2641,9 +2682,15 @@ class PlantPatrolApp {
     };
   }
 
-  displayUnmatchedPhotoModal(imageDataUrl) {
+  displayUnmatchedPhotoModal(imageDataUrl, errorReason = '') {
     const body = document.getElementById('resultModalBody');
     if (!body) return;
+    const isMissingSecret = errorReason === 'missing_secret';
+    const noticeHtml = isMissingSecret
+      ? `<strong>Almost ready!</strong> The Supabase <code>analyze-plant</code> Edge Function is live, but the private <code>GEMINI_API_KEY</code> secret hasn't been saved in the Supabase Dashboard yet. Once you save it under <strong>Edge Functions → Secrets</strong>, photo scanning works automatically with zero exposed keys. In the meantime, you can also search the plant below:`
+      : errorReason
+        ? `Automatic photo scanning returned an error (${this.escapeHtml(errorReason)}). You can retry or search your plant below to pull <strong>real photos, scientific species, taxonomy, descriptions, and how to kill or nurture it</strong> from iNaturalist, GBIF &amp; Wikipedia.`
+        : `Could not auto-identify this photo. Search your plant below to pull <strong>real photos, scientific species, taxonomy, descriptions, and how to kill or nurture it</strong> straight from iNaturalist, GBIF &amp; Wikipedia.`;
     body.innerHTML = `
       <div class="result-top">
         <div class="result-media-col">
@@ -2651,12 +2698,12 @@ class PlantPatrolApp {
         </div>
         <div class="result-info">
           <div class="result-chips">
-            <span class="badge-chip soft-warn">Needs Plant Name</span>
-            <span class="badge-chip soft-neutral">Zero Fake Guesses</span>
+            <span class="badge-chip soft-warn">${isMissingSecret ? 'Server Secret Needed' : 'Needs Plant Name'}</span>
+            <span class="badge-chip soft-neutral">Key Kept Server-Side</span>
           </div>
-          <h2 class="result-species">Finish Identifying This Photo</h2>
+          <h2 class="result-species">${isMissingSecret ? 'Add GEMINI_API_KEY in Supabase' : 'Finish Identifying This Photo'}</h2>
           <div class="unmatched-banner">
-            Automatic photo-to-species vision AI requires connecting the Gemini proxy URL in <code>config.js</code>. Rather than guessing randomly, search your plant below to pull <strong>real photos, scientific species, taxonomy, descriptions, and how to kill or nurture it</strong> straight from iNaturalist, GBIF &amp; Wikipedia.
+            ${noticeHtml}
           </div>
           <form id="resultInlineSearchForm" class="plant-search-row">
             <div class="search-field full">
@@ -3226,9 +3273,14 @@ class PlantPatrolApp {
       return this.verifySubscriberOffline(applicant);
     }
 
+    const verifyHeaders = { 'Content-Type': 'application/json' };
+    if (SUPABASE_KEY && AI_PROXY_URL.includes('.supabase.co')) {
+      verifyHeaders.apikey = SUPABASE_KEY;
+    }
+
     const res = await fetch(`${AI_PROXY_URL}/verify-applicant`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: verifyHeaders,
       body: JSON.stringify({ applicant, domainOk: domainCheck.ok })
     });
 
