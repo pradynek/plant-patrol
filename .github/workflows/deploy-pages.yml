@@ -28,16 +28,22 @@ jobs:
           AI_PROXY_URL: ${{ vars.AI_PROXY_URL }}
         run: |
           mkdir -p _site
-          cp index.html index.css app.js manifest.json sw.js _site/
+          cp index.html index.css app.js config.js manifest.json sw.js _site/
           cp -r assets _site/
           # Optional downloadable binaries if committed / attached
           if [ -f PlantPatrol.apk ]; then cp PlantPatrol.apk _site/; fi
           if [ -f plant-patrol.zip ]; then cp plant-patrol.zip _site/; fi
-          # Write ONLY the public proxy URL (NEVER put GEMINI_API_KEY in client JS!)
+          # Preserve public Supabase & Edge Function config in config.js; only override aiProxyUrl if repo var is set
           node -e "
             const fs = require('fs');
-            const url = process.env.AI_PROXY_URL || '';
-            fs.writeFileSync('_site/config.js', 'window.PLANT_PATROL_CONFIG = ' + JSON.stringify({ aiProxyUrl: url }) + ';\n');
+            const override = process.env.AI_PROXY_URL || '';
+            if (override) {
+              const raw = fs.readFileSync('_site/config.js', 'utf8');
+              const m = raw.match(/window\.PLANT_PATROL_CONFIG\s*=\s*(\{[\s\S]*?\});/);
+              const cfg = m ? Function('return ' + m[1])() : {};
+              cfg.aiProxyUrl = override;
+              fs.writeFileSync('_site/config.js', 'window.PLANT_PATROL_CONFIG = ' + JSON.stringify(cfg, null, 2) + ';\n');
+            }
           "
           # Safety guard: refuse to publish if any raw Google API key ever slips into _site
           if grep -rnE "AIza[0-9A-Za-z_-]{30,}" _site/; then
