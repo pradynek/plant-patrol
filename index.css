@@ -957,6 +957,7 @@ code {
 
 .plant-card-actions { display: flex; gap: 8px; margin-top: 4px; }
 .plant-card-actions .btn { flex: 1; }
+.plant-card-actions .btn-feed-del { flex: 0 0 auto; width: 34px; padding: 0; }
 
 /* Badges & Chips */
 .badge-chip, .pill-chip {

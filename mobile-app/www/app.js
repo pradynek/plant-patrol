@@ -1012,6 +1012,11 @@ class PlantPatrolApp {
               <button type="button" class="btn ${s.status === 'cleared' ? 'btn-secondary' : 'btn-primary'} btn-sm" data-toggle-id="${this.escapeHtml(s.id)}">
                 <span>${s.status === 'cleared' ? 'Cleared' : 'Mark Cleared'}</span>
               </button>
+              ${this.canRemoveOfficial() ? `
+                <button type="button" class="btn btn-danger-soft btn-sm btn-feed-del" data-del-sighting="${this.escapeHtml(s.id)}" title="Remove from feed (Owner / High Admin)" aria-label="Remove from feed">
+                  <i data-lucide="trash-2"></i>
+                </button>
+              ` : ''}
             </div>
           </div>
         </article>
@@ -1024,7 +1029,26 @@ class PlantPatrolApp {
     grid.querySelectorAll('[data-toggle-id]').forEach(btn => {
       btn.addEventListener('click', () => this.toggleSightingStatus(btn.getAttribute('data-toggle-id')));
     });
+    grid.querySelectorAll('[data-del-sighting]').forEach(btn => {
+      btn.addEventListener('click', () => this.removeSightingFromFeed(btn.getAttribute('data-del-sighting')));
+    });
     this.initLucide();
+  }
+
+  removeSightingFromFeed(id) {
+    if (!this.canRemoveOfficial()) {
+      this.showToast('Access Denied', 'Only the Owner or High Admins can remove feed sightings.', 'danger');
+      return;
+    }
+    const item = this.sightings.find(s => s.id === id);
+    if (!item) return;
+    if (!confirm(`Remove "${item.species}" (reported by ${item.reportedBy}) from the sightings feed?`)) return;
+    this.sightings = this.sightings.filter(s => s.id !== id);
+    this.saveJSON('plant_patrol_sightings_v3', this.sightings);
+    this.updateStatsBar();
+    this.renderMapMarkers();
+    this.renderSightingsFeed();
+    this.showToast('Removed from feed', `${item.species} was deleted.`, 'info');
   }
 
   updateStatsBar() {
@@ -1339,6 +1363,7 @@ class PlantPatrolApp {
       this.updateHeaderProfile();
       this.prefillUserFields();
       this.renderRoster();
+      this.renderSightingsFeed();
       this.showToast(`Welcome back, ${account.nickname}!`, `Signed in as ${account.role}.`, 'success');
     });
 
@@ -1416,6 +1441,7 @@ class PlantPatrolApp {
         this.updateHeaderProfile();
         this.prefillUserFields();
         this.renderRoster();
+        this.renderSightingsFeed();
         this.showToast(`Account created, ${newAccount.nickname}!`, `Email verified • ${newAccount.role}`, 'success');
       } catch (err) {
         return this.showAuthAlert('error', this.escapeHtml(err.message));
@@ -1484,6 +1510,7 @@ class PlantPatrolApp {
       localStorage.removeItem('plant_patrol_current_user_v4');
       this.updateHeaderProfile();
       this.renderRoster();
+      this.renderSightingsFeed();
       this.closeModal('loginModal');
       this.showToast('Signed out', `See you soon, ${oldName}.`, 'info');
     });
